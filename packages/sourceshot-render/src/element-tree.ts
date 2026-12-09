@@ -8,7 +8,7 @@ import {
 } from "@sourceshot/core";
 import type { CodeLine } from "./code-lines.ts";
 import { codeFontFamily } from "./fonts.ts";
-import { getGrainTile, grainTileSize } from "./grain.ts";
+import { grainTileSize } from "./grain.ts";
 import { type Element, h, layer } from "./h.ts";
 import type { Layout } from "./layout-metrics.ts";
 import type { ThemeStyle } from "./theme-style.ts";
@@ -18,6 +18,7 @@ export type TreeInput = {
   layout: Layout;
   style: ThemeStyle;
   grainStrength: number;
+  grainTileUri: string;
 };
 
 function renderCodeLine(line: CodeLine): Element {
@@ -45,7 +46,13 @@ function renderCodeLine(line: CodeLine): Element {
  * CSS background layer becomes its own absolutely-positioned div, painted in DOM order
  * (bottom first).
  */
-export function buildElementTree({ lines, layout, style, grainStrength }: TreeInput): Element {
+export function buildElementTree({
+  lines,
+  layout,
+  style,
+  grainStrength,
+  grainTileUri,
+}: TreeInput): Element {
   const innerRadius = cardBorderRadius - cardBorderWidth;
 
   const code = h(
@@ -115,7 +122,7 @@ export function buildElementTree({ lines, layout, style, grainStrength }: TreeIn
       ...style.frameGlows.map((image) => layer({ backgroundImage: image })),
       layer({
         opacity: style.grainOpacity * grainStrength,
-        backgroundImage: `url(${getGrainTile()})`,
+        backgroundImage: `url(${grainTileUri})`,
         backgroundRepeat: "repeat",
         backgroundSize: `${grainTileSize}px ${grainTileSize}px`,
       }),

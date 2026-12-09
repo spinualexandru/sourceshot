@@ -4,7 +4,7 @@ import { Command, InvalidArgumentError } from "commander";
 import { defaultTheme, languageOptions, themeOptions } from "@sourceshot/core";
 import { runShot } from "./commands/shot.ts";
 import { CliError } from "./errors.ts";
-import { defaultGrainStrength } from "./render/grain.ts";
+import { defaultGrainStrength } from "@sourceshot/render";
 
 function parseNumber(name: string, min: number, max: number) {
   return (value: string) => {

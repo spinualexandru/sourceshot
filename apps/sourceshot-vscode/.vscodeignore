@@ -1,0 +1,12 @@
+.gitignore
+.oxfmtrc.json
+.vscode/**
+.vscode-test/**
+node_modules/**
+scripts/**
+src/**
+tsconfig.json
+**/*.ts
+**/*.map
+dist/*.vsix
+*.vsix

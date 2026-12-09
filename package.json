@@ -1,5 +1,5 @@
 {
-  "name": "sourceshot",
+  "name": "sourceshot-monorepo",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -7,7 +7,10 @@
     "ready": "vp check && vp run -r check && vp run -r build",
     "build": "vp run -r build",
     "build:cli": "vp run sourceshot-cli#build",
+    "build:vscode": "vp run sourceshot#build",
     "build:website": "vp run website#build",
+    "package:vscode": "pnpm --filter sourceshot run package",
+    "publish:vscode": "pnpm --filter sourceshot run publish:marketplace",
     "dev": "vp run website#dev",
     "prepare": "vp config"
   },

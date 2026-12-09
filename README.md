@@ -16,6 +16,7 @@ Live site: https://spinualexandru.github.io/sourceshot
 - One-click PNG export
 - Hash-based snapshot rendering for generated links
 - A CLI that renders the same snapshots without a browser
+- A VS Code extension (Marketplace & VSIX) with camera shutter feedback and instant clipboard capture
 
 ## Supported languages
 
@@ -95,14 +96,39 @@ export relies on have no equivalent:
 
 The images are visibly the same design, but they are not pixel-identical.
 
+## VS Code Extension
+
+`apps/sourceshot-vscode` packages SourceShot as a universal Visual Studio Code extension (works on Windows, macOS, Linux, and WSL using bundled WebAssembly with zero native binaries):
+
+- **Top-right camera icon** in any open editor — captures selected code (or the entire file), renders a camera shutter effect, and copies the PNG to the clipboard.
+- **Editor right-click → Screenshot** — captures selected code (or the entire file) with the shutter effect and copies to the clipboard.
+- **Explorer right-click on a file → Screenshot** — captures the entire file with the shutter effect and copies to the clipboard.
+
+```bash
+# Build the extension bundle
+pnpm build:vscode
+
+# Package a universal .vsix (apps/sourceshot-vscode/dist/sourceshot.vsix)
+pnpm package:vscode
+
+# Install the .vsix locally
+code --install-extension apps/sourceshot-vscode/dist/sourceshot.vsix
+
+# Publish to the Visual Studio Marketplace (requires VSCE_PAT)
+pnpm publish:vscode
+```
+
 ## Development
 
 SourceShot is a pnpm monorepo:
 
 - `apps/website` contains the Vite frontend.
 - `apps/sourceshot-cli` contains the Commander-based CLI.
+- `apps/sourceshot-vscode` contains the VS Code extension (Marketplace & VSIX).
 - `packages/sourceshot-core` holds the themes, language detection, syntax highlighting and
-  snapshot geometry shared by both.
+  snapshot geometry shared across all apps.
+- `packages/sourceshot-render` holds the headless satori snapshot renderer, language inference,
+  and bundled JetBrains Mono fonts shared by the CLI and VS Code extension.
 
 ```bash
 pnpm install
@@ -119,6 +145,6 @@ pnpm ready
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
-The CLI bundles [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) under the SIL Open
-Font License (see `apps/sourceshot-cli/assets/fonts/OFL.txt`), and depends on
-[`@resvg/resvg-js`](https://github.com/thx/resvg-js), which is MPL-2.0.
+The CLI and VS Code extension bundle [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) under the SIL Open
+Font License (see `packages/sourceshot-render/assets/fonts/OFL.txt`), and depend on
+[`@resvg/resvg-js`](https://github.com/thx/resvg-js) / `@resvg/resvg-wasm`, which are MPL-2.0.
