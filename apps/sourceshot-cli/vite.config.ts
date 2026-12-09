@@ -1,15 +1,15 @@
 import { defineConfig } from "vite-plus";
 
-// The CLI compiles and runs against @sourceshot/core's published entry (dist/), not its
-// source, so every task that resolves core builds it first.
-const buildCore = "@sourceshot/core#build";
+// The CLI compiles and runs against @sourceshot/core's and @sourceshot/render's published
+// entries (dist/), not their source, so every task that resolves them builds them first.
+const buildDeps = ["@sourceshot/core#build", "@sourceshot/render#build"];
 
 export default defineConfig({
   run: {
     tasks: {
-      compile: { command: "tsc", dependsOn: [buildCore] },
-      "check-types": { command: "tsc --noEmit", dependsOn: [buildCore] },
-      "unit-tests": { command: "vp test run", dependsOn: [buildCore] },
+      compile: { command: "tsc", dependsOn: buildDeps },
+      "check-types": { command: "tsc --noEmit", dependsOn: buildDeps },
+      "unit-tests": { command: "vp test run", dependsOn: buildDeps },
     },
   },
 });

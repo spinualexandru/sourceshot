@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 
 /**
  * satori has no access to system fonts and does not synthesize faces, and the code
@@ -23,17 +24,25 @@ export type LoadedFont = {
   style: "normal" | "italic";
 };
 
-let fontsPromise: Promise<LoadedFont[]> | undefined;
+const fontsCache = new Map<string, Promise<LoadedFont[]>>();
 
-export function loadCodeFonts() {
-  fontsPromise ??= Promise.all(
-    faces.map(async (face) => ({
-      name: codeFontFamily,
-      weight: face.weight,
-      style: face.style,
-      data: await readFile(new URL(`../../assets/fonts/${face.file}`, import.meta.url)),
-    })),
-  );
+export function loadCodeFonts(fontsDir?: string) {
+  const key = fontsDir ?? "__default__";
+  let cached = fontsCache.get(key);
 
-  return fontsPromise;
+  if (!cached) {
+    cached = Promise.all(
+      faces.map(async (face) => ({
+        name: codeFontFamily,
+        weight: face.weight,
+        style: face.style,
+        data: fontsDir
+          ? await readFile(join(fontsDir, face.file))
+          : await readFile(new URL(`../assets/fonts/${face.file}`, import.meta.url)),
+      })),
+    );
+    fontsCache.set(key, cached);
+  }
+
+  return cached;
 }
