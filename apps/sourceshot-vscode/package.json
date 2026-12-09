@@ -1,0 +1,188 @@
+{
+  "name": "sourceshot",
+  "displayName": "SourceShot",
+  "version": "0.1.0",
+  "description": "Turn source code into clean, shareable PNG snapshots straight to your clipboard.",
+  "categories": [
+    "Other",
+    "Visualization"
+  ],
+  "keywords": [
+    "clipboard",
+    "code",
+    "image",
+    "png",
+    "screenshot",
+    "share",
+    "snapshot",
+    "sourceshot"
+  ],
+  "homepage": "https://spinualexandru.github.io/sourceshot",
+  "bugs": {
+    "url": "https://github.com/spinualexandru/sourceshot/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/spinualexandru/sourceshot.git"
+  },
+  "publisher": "spinualexandru",
+  "type": "module",
+  "main": "./dist/extension.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test",
+    "format": "vp fmt src scripts package.json tsconfig.json .oxfmtrc.json",
+    "format:check": "vp fmt --check src scripts package.json tsconfig.json .oxfmtrc.json",
+    "lint": "vp lint src",
+    "package": "vsce package --no-dependencies -o dist/sourceshot.vsix",
+    "publish:marketplace": "vsce publish --no-dependencies",
+    "test": "vp test run",
+    "typecheck": "tsc --noEmit",
+    "vscode:prepublish": "pnpm run build"
+  },
+  "devDependencies": {
+    "@resvg/resvg-wasm": "catalog:",
+    "@sourceshot/core": "workspace:*",
+    "@sourceshot/render": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/vscode": "1.85.0",
+    "@vscode/vsce": "catalog:",
+    "esbuild": "catalog:",
+    "typescript": "catalog:"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "sourceshot.screenshot",
+        "title": "Screenshot",
+        "shortTitle": "Screenshot",
+        "category": "SourceShot",
+        "icon": "$(device-camera)"
+      },
+      {
+        "command": "sourceshot.screenshotFile",
+        "title": "Screenshot",
+        "category": "SourceShot"
+      },
+      {
+        "command": "sourceshot.selectTheme",
+        "title": "Select Theme",
+        "category": "SourceShot"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "sourceshot.screenshot",
+          "when": "editorLangId",
+          "group": "navigation"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "sourceshot.screenshot",
+          "group": "7_sourceshot@1"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "sourceshot.screenshotFile",
+          "when": "!explorerResourceIsFolder",
+          "group": "7_sourceshot@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "sourceshot.screenshotFile",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "SourceShot",
+      "properties": {
+        "sourceshot.theme": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "mono",
+            "mono-dark",
+            "peach",
+            "ocean"
+          ],
+          "enumDescriptions": [
+            "Match VS Code's active color theme (Mono Dark for dark themes, Mono for light themes).",
+            "Mono light theme.",
+            "Mono Dark theme.",
+            "Peach light theme.",
+            "Ocean light theme."
+          ],
+          "default": "auto",
+          "description": "Color theme used for rendered SourceShot snapshots."
+        },
+        "sourceshot.shutterEffect": {
+          "type": "string",
+          "enum": [
+            "flash",
+            "none"
+          ],
+          "enumDescriptions": [
+            "Play a brief full-viewport camera flash directly in the editor with no preview or intermediary screen.",
+            "Disable the camera flash and copy silently."
+          ],
+          "default": "flash",
+          "description": "Visual camera flash played when capturing a screenshot."
+        },
+        "sourceshot.dedentSelection": {
+          "type": "boolean",
+          "default": true,
+          "description": "Strip common leading indentation when screenshotting selected code."
+        },
+        "sourceshot.scale": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0.5,
+          "maximum": 4,
+          "default": null,
+          "description": "Pixel ratio multiplier. Leave null to use SourceShot's automatic 1-2x ramp."
+        },
+        "sourceshot.viewport": {
+          "type": "number",
+          "minimum": 320,
+          "maximum": 8192,
+          "default": 1280,
+          "description": "Simulated viewport width in pixels, which controls frame padding."
+        },
+        "sourceshot.maxWidth": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 320,
+          "maximum": 8192,
+          "default": null,
+          "description": "Maximum code card width in pixels. Leave null for unbounded width, or set 1126 to match the website."
+        },
+        "sourceshot.grain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.35,
+          "description": "Film grain texture strength (0 to 1)."
+        }
+      }
+    }
+  },
+  "activationEvents": [],
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#222323",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  }
+}

@@ -1,0 +1,44 @@
+name: Package and Publish VS Code Extension
+
+on:
+  push:
+    tags:
+      - "vscode-v*"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to Visual Studio Marketplace (requires VSCE_PAT secret)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm ready
+      - run: pnpm package:vscode
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sourceshot-vscode-vsix
+          path: apps/sourceshot-vscode/dist/sourceshot.vsix
+
+      - name: Publish to Visual Studio Marketplace
+        if: startsWith(github.ref, 'refs/tags/vscode-v') || inputs.publish == true
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: pnpm publish:vscode

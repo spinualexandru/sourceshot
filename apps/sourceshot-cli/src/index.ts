@@ -6,7 +6,7 @@ import manifest from "../package.json" with { type: "json" };
 import { type ShotOptions, runShot } from "./commands/shot.ts";
 import { parseMaxWidth, parseNumber } from "./cli-options.ts";
 import { CliError } from "./errors.ts";
-import { defaultGrainStrength } from "./render/grain.ts";
+import { defaultGrainStrength } from "@sourceshot/render";
 
 const program = new Command()
   .name("sourceshot")

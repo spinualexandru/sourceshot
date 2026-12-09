@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import type { AppTheme, CodeLanguage } from "@sourceshot/core";
-import { inferLanguage } from "../input/infer-language.ts";
+import { inferLanguage } from "@sourceshot/render";
 import { readSource } from "../input/read-source.ts";
 import { copyPngToClipboard } from "../output/clipboard.ts";
 import { resolveOutputPath, writePng, writePngToStdout } from "../output/write-output.ts";
