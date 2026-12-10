@@ -1,15 +1,12 @@
 import type { Lang, Theme } from "@pierre/highlights";
-import {
-  type AppTheme,
-  type CodeLanguage,
-  type SyntaxLanguage,
-  getThemeOption,
-} from "./code-options.ts";
+import { type CodeLanguage, type SyntaxLanguage } from "./code-options.ts";
 import { resolveCodeLanguage } from "./language-detection.ts";
 import {
-  type CodeThemeDefinition,
+  type AppTheme,
   type CodeTokenType,
-  customCodeThemes,
+  type SyntaxPalette,
+  type ThemeDefinition,
+  getTheme,
 } from "./theme-definitions.ts";
 
 export type ThemedToken = {
@@ -71,16 +68,16 @@ const scopeTokenTypes = {
   variant: "null",
 } as const satisfies Record<string, CodeTokenType>;
 
-const highlightThemes = new Map<CodeThemeDefinition, Theme>();
+const highlightThemes = new Map<SyntaxPalette, Theme>();
 
-/** Translates a SourceShot code theme into the Zed-style theme Highlights consumes. */
-function toHighlightTheme(theme: CodeThemeDefinition): Theme {
-  let highlightTheme = highlightThemes.get(theme);
+/** Translates a SourceShot theme into the Zed-style theme Highlights consumes. */
+function toHighlightTheme({ appearance, syntax }: ThemeDefinition): Theme {
+  let highlightTheme = highlightThemes.get(syntax);
 
   if (!highlightTheme) {
-    const syntax = Object.fromEntries(
+    const scopes = Object.fromEntries(
       Object.entries(scopeTokenTypes).map(([scope, type]) => {
-        const { bold, color, italic } = theme.tokens[type];
+        const { bold, color, italic } = syntax.tokens[type];
         return [
           scope,
           { color, font_style: italic ? "italic" : "normal", font_weight: bold ? 700 : 400 },
@@ -89,15 +86,15 @@ function toHighlightTheme(theme: CodeThemeDefinition): Theme {
     );
 
     highlightTheme = {
-      name: theme.name,
-      appearance: theme.type,
+      name: syntax.name,
+      appearance,
       style: {
-        "editor.foreground": theme.foreground,
-        "editor.background": theme.background,
-        syntax,
+        "editor.foreground": syntax.foreground,
+        "editor.background": syntax.background,
+        syntax: scopes,
       },
     };
-    highlightThemes.set(theme, highlightTheme);
+    highlightThemes.set(syntax, highlightTheme);
   }
 
   return highlightTheme;
@@ -116,49 +113,31 @@ function getHighlights() {
   return highlightsPromise;
 }
 
-async function highlight(code: string, language: CodeLanguage, theme: AppTheme) {
+/** Resolves the language and theme both renderers share, so their colours can never drift. */
+async function prepareHighlight(code: string, language: CodeLanguage, theme: AppTheme) {
+  // An empty editor still renders one line, keeping the card and caret the same height.
   const source = code || " ";
-  const { codeToTokens } = await getHighlights();
-  const codeTheme = customCodeThemes[getThemeOption(theme).codeTheme];
-  const { tokens } = codeToTokens(source, {
+  const highlights = await getHighlights();
+  const themeDefinition = getTheme(theme);
+  const options = {
     lang: toHighlightLanguage(resolveCodeLanguage(source, language)),
-    theme: toHighlightTheme(codeTheme),
-  });
-  const lines = tokens.map((line) =>
-    line.map(({ color, content, fontStyle = 0, offset }): ThemedToken => ({
-      content,
-      offset,
-      color,
-      bold: (fontStyle & 2) !== 0,
-      italic: (fontStyle & 1) !== 0,
-    })),
-  );
+    theme: toHighlightTheme(themeDefinition),
+  };
 
-  return { codeTheme, lines };
+  return { highlights, options, source, syntax: themeDefinition.syntax };
 }
 
-function escapeHtml(text: string) {
-  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-}
+const htmlDecoder = new TextDecoder();
 
-function renderTokenHtml(token: ThemedToken) {
-  const declarations = [
-    token.color ? `color:${token.color}` : "",
-    token.bold ? "font-weight:bold" : "",
-    token.italic ? "font-style:italic" : "",
-  ].filter(Boolean);
-  const content = escapeHtml(token.content);
-
-  return declarations.length > 0
-    ? `<span style="${declarations.join(";")}">${content}</span>`
-    : content;
-}
-
+/**
+ * Highlighted `<pre class="highlights">` markup, escaped and styled inline by Highlights.
+ * Its root carries the theme background; the website paints that transparent.
+ */
 export async function renderCodeHtml(code: string, language: CodeLanguage, theme: AppTheme) {
-  const { codeTheme, lines } = await highlight(code, language, theme);
-  const body = lines.map((line) => line.map(renderTokenHtml).join("")).join("\n");
+  const { highlights, options, source } = await prepareHighlight(code, language, theme);
 
-  return `<pre class="code-highlight" style="color:${codeTheme.foreground}"><code>${body}</code></pre>`;
+  // The bytes are a view into WebAssembly memory that the next call overwrites, so decode now.
+  return htmlDecoder.decode(highlights.codeToHtml(source, options));
 }
 
 /**
@@ -170,7 +149,20 @@ export async function renderCodeTokens(
   language: CodeLanguage,
   theme: AppTheme,
 ): Promise<TokensResult> {
-  const { codeTheme, lines } = await highlight(code, language, theme);
+  const { highlights, options, source, syntax } = await prepareHighlight(code, language, theme);
+  const { tokens } = highlights.codeToTokens(source, options);
 
-  return { tokens: lines, fg: codeTheme.foreground, bg: codeTheme.background };
+  return {
+    tokens: tokens.map((line) =>
+      line.map(({ color, content, fontStyle = 0, offset }): ThemedToken => ({
+        content,
+        offset,
+        color,
+        bold: (fontStyle & 2) !== 0,
+        italic: (fontStyle & 1) !== 0,
+      })),
+    ),
+    fg: syntax.foreground,
+    bg: syntax.background,
+  };
 }

@@ -1,46 +1,15 @@
 @import url("https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap");
+@import "./components/code-card.css";
 
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #e07a5f;
-  --bg-glow-warm: #f2b06f;
-  --bg-glow-rose: #cf536d;
-  --bg-glow-violet: #6f3e98;
-  --bg-glow-light: #f3dfc7;
-  --bg-noise-opacity: 1;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow: rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
-  --brand-title: #000000;
-  --glass: #ececf0;
-  --glass-light: #ffffff;
-  --glass-dark: #000000;
-  --glass-reflex-dark: 1;
-  --glass-reflex-light: 1;
-  --glass-saturation: 150%;
-
-  --code-container-border: #ffffff;
-  --code-container-bg: #fbf4ee;
-  --code-container-fill-start: 56%;
-  --code-container-fill-mid: 22%;
-  --code-container-shine: 46%;
-  --code-container-top-reflex: 46%;
-  --code-container-border-start: 96%;
-  --code-container-border-end: 100%;
-  --code-container-overlay-opacity: 0.82;
-
+  /* The palette (--bg, --glass, ...) and color-scheme come from the default theme,
+     injected by vite.config.ts and replaced at runtime by theme.ts. */
   --sans: system-ui, "Segoe UI", Roboto, sans-serif;
   --heading: system-ui, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, Consolas, monospace;
 
   font: 18px/145% var(--sans);
   letter-spacing: 0.18px;
-  color-scheme: light;
   color: var(--text);
   background: var(--bg);
   font-synthesis: none;
@@ -75,6 +44,16 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100svh;
+  overflow-x: hidden;
+}
+
+body.is-snapshot-route {
+  min-height: 100svh;
+}
+
+/* The page and the exported snapshot frame share one backdrop: glows, gradient and grain. */
+body,
+.snapshot-frame {
   background:
     radial-gradient(
       circle at 10% 82%,
@@ -103,16 +82,11 @@ body {
       var(--bg-glow-rose) 72%,
       var(--bg-glow-warm)
     );
-  overflow-x: hidden;
 }
 
-body.is-snapshot-route {
-  min-height: 100svh;
-}
-
-body::before {
+body::before,
+.snapshot-frame::before {
   content: "";
-  position: fixed;
   z-index: 0;
   inset: 0;
   pointer-events: none;
@@ -120,6 +94,14 @@ body::before {
   background-size: 90px 90px;
   mix-blend-mode: overlay;
   opacity: var(--bg-noise-opacity);
+}
+
+body::before {
+  position: fixed;
+}
+
+.snapshot-frame::before {
+  position: absolute;
 }
 
 .snapshot-host {
@@ -139,34 +121,6 @@ body::before {
   height: var(--snapshot-height);
   box-sizing: border-box;
   padding: var(--snapshot-padding);
-  background:
-    radial-gradient(
-      circle at 10% 82%,
-      color-mix(in srgb, var(--bg-glow-light) 74%, transparent) 0 16%,
-      transparent 42%
-    ),
-    radial-gradient(
-      circle at 78% 22%,
-      color-mix(in srgb, var(--bg-glow-rose) 76%, transparent) 0 20%,
-      transparent 52%
-    ),
-    radial-gradient(
-      circle at 50% 48%,
-      color-mix(in srgb, var(--bg-glow-violet) 62%, transparent) 0 18%,
-      transparent 46%
-    ),
-    radial-gradient(
-      circle at 16% 18%,
-      color-mix(in srgb, var(--bg-glow-warm) 72%, transparent) 0 22%,
-      transparent 50%
-    ),
-    linear-gradient(
-      135deg,
-      var(--bg-glow-light),
-      var(--bg) 38%,
-      var(--bg-glow-rose) 72%,
-      var(--bg-glow-warm)
-    );
   overflow: hidden;
 }
 
@@ -178,18 +132,6 @@ body::before {
   box-sizing: border-box;
   color: var(--text-h);
   font: 16px/1.4 var(--sans);
-}
-
-.snapshot-frame::before {
-  content: "";
-  position: absolute;
-  z-index: 0;
-  inset: 0;
-  pointer-events: none;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 90 90' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.35' numOctaves='5' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='90' height='90' filter='url(%23noise)' opacity='0.95'/%3E%3C/svg%3E");
-  background-size: 90px 90px;
-  mix-blend-mode: overlay;
-  opacity: var(--bg-noise-opacity);
 }
 
 #app {
@@ -204,79 +146,6 @@ body::before {
   box-sizing: border-box;
 }
 
-.snapshot-frame .code__container {
-  position: relative;
-  width: min(80vw, 1126px);
-  height: 50vh;
-  box-sizing: border-box;
-  background:
-    radial-gradient(
-        circle at 82% 0%,
-        color-mix(
-            in srgb,
-            var(--glass-light) calc(var(--glass-reflex-light) * var(--code-container-top-reflex)),
-            transparent
-          )
-          0 18%,
-        transparent 44%
-      )
-      padding-box,
-    radial-gradient(
-        circle at 50% 100%,
-        color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 9%), transparent),
-        transparent 48%
-      )
-      padding-box,
-    linear-gradient(
-        145deg,
-        color-mix(in srgb, var(--code-container-bg) var(--code-container-fill-start), transparent),
-        color-mix(in srgb, var(--glass) var(--code-container-fill-mid), transparent) 46%,
-        color-mix(in srgb, var(--glass-light) var(--code-container-shine), transparent) 100%
-      )
-      padding-box,
-    linear-gradient(
-        45deg,
-        color-mix(in srgb, var(--glass-light) var(--code-container-border-start), transparent),
-        color-mix(in srgb, var(--glass-light) 40%, transparent) 22%,
-        color-mix(in srgb, var(--glass-dark) 16%, transparent) 38%,
-        color-mix(in srgb, var(--glass) 48%, transparent) 62%,
-        color-mix(in srgb, var(--glass-dark) 11%, transparent) 78%,
-        color-mix(in srgb, var(--glass-light) var(--code-container-border-end), transparent)
-      )
-      border-box;
-  background-color: color-mix(in srgb, var(--glass) 12%, transparent);
-  backdrop-filter: blur(30px) saturate(var(--glass-saturation)) brightness(1.08);
-  -webkit-backdrop-filter: blur(30px) saturate(var(--glass-saturation)) brightness(1.08);
-  border-radius: 32px;
-  border: 6px solid transparent;
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  overflow: hidden;
-  box-shadow:
-    inset 0 0 0 1px
-      color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 14%), transparent),
-    inset 2px 3px 0 -2px
-      color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 92%), transparent),
-    inset -3px -2px 0 -2px
-      color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 78%), transparent),
-    inset -6px -11px 2px -8px
-      color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 62%), transparent),
-    inset -0.5px -1px 5px 0
-      color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 12%), transparent),
-    inset -2px 3px 0 -2px
-      color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 18%), transparent),
-    inset 0 4px 5px -3px
-      color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 16%), transparent),
-    inset 3px -9px 2px -6px
-      color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 10%), transparent),
-    0 1px 6px
-      color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 10%), transparent),
-    0 18px 46px
-      color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 18%), transparent);
-}
-
 .snapshot-frame .code__container--snapshot {
   z-index: 1;
   width: fit-content;
@@ -284,71 +153,6 @@ body::before {
   max-width: min(calc(var(--snapshot-width) - var(--snapshot-padding) * 2), 1126px);
   height: auto;
   max-height: none;
-}
-
-.snapshot-frame .code__container::before {
-  content: "";
-  position: absolute;
-  z-index: 0;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(
-      115deg,
-      color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 34%), transparent),
-      transparent 28% 70%,
-      color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 6%), transparent)
-    ),
-    radial-gradient(
-      circle at 82% 88%,
-      color-mix(in srgb, var(--bg-glow-rose) 14%, transparent),
-      transparent 44%
-    );
-  mix-blend-mode: normal;
-  opacity: var(--code-container-overlay-opacity);
-}
-
-.snapshot-frame .code__editor {
-  --editor-padding: 18px;
-  --editor-font-size: 16px;
-  --editor-line-height: 1.55;
-
-  position: relative;
-  z-index: 1;
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  box-sizing: border-box;
-  overflow: hidden;
-}
-
-.snapshot-frame .code__output {
-  position: absolute;
-  z-index: 0;
-  inset: 0;
-  box-sizing: border-box;
-  padding: var(--editor-padding);
-  overflow: visible;
-  pointer-events: none;
-  transform-origin: 0 0;
-}
-
-.snapshot-frame .code__output .code-highlight {
-  min-width: 100%;
-  min-height: 100%;
-  margin: 0;
-  overflow: visible;
-  background: transparent !important;
-  font: var(--editor-font-size) / var(--editor-line-height) var(--mono);
-  letter-spacing: 0;
-  tab-size: 2;
-}
-
-.snapshot-frame .code__output code {
-  display: block;
-  padding: 0;
-  background: transparent;
-  font: inherit;
 }
 
 .snapshot-frame .code__editor--snapshot {
@@ -364,6 +168,6 @@ body::before {
   transform: none;
 }
 
-.snapshot-frame .code__editor--snapshot .code__output .code-highlight {
+.snapshot-frame .code__editor--snapshot .code__output .highlights {
   width: max-content;
 }

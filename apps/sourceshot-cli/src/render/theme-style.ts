@@ -1,4 +1,4 @@
-import { type AppTheme, getThemeDefinition } from "@sourceshot/core";
+import { type AppTheme, getTheme } from "@sourceshot/core";
 import { adjust, alpha, fade, mix } from "./color.ts";
 
 /**
@@ -23,7 +23,7 @@ export type ThemeStyle = {
 };
 
 export function resolveThemeStyle(theme: AppTheme): ThemeStyle {
-  const { variables } = getThemeDefinition(theme);
+  const { variables } = getTheme(theme);
   const light = Number.parseFloat(variables["--glass-reflex-light"]);
   const dark = Number.parseFloat(variables["--glass-reflex-dark"]);
   const percent = (value: string) => Number.parseFloat(value);

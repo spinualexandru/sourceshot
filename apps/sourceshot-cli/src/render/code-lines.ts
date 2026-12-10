@@ -1,31 +1,20 @@
 import { type ThemedToken, codeTabSize } from "@sourceshot/core";
+import stringWidth from "string-width";
 
 export type CodeSpan = { text: string; color: string; bold: boolean; italic: boolean };
 export type CodeLine = { spans: CodeSpan[]; columns: number };
 
-/**
- * East Asian Wide / Fullwidth ranges, which advance two monospace cells. Without
- * these the frame comes out too narrow for CJK-heavy source.
- */
-const wideRanges: readonly (readonly [number, number])[] = [
-  [0x1100, 0x115f],
-  [0x2e80, 0x303e],
-  [0x3041, 0x33ff],
-  [0x3400, 0x4dbf],
-  [0x4e00, 0x9fff],
-  [0xa000, 0xa4cf],
-  [0xac00, 0xd7a3],
-  [0xf900, 0xfaff],
-  [0xfe30, 0xfe6f],
-  [0xff00, 0xff60],
-  [0xffe0, 0xffe6],
-  [0x1f300, 0x1f64f],
-  [0x1f900, 0x1f9ff],
-  [0x20000, 0x2fffd],
-];
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-function charWidth(codePoint: number) {
-  return wideRanges.some(([start, end]) => codePoint >= start && codePoint <= end) ? 2 : 1;
+/**
+ * Monospace cells each user-perceived character advances: two for East Asian Wide and
+ * Fullwidth text and emoji, zero for a lone combining mark, one otherwise. Measuring,
+ * tab expansion and clipping all walk the same graphemes, so they can never disagree.
+ */
+function* cells(text: string) {
+  for (const { segment } of graphemes.segment(text)) {
+    yield { grapheme: segment, width: stringWidth(segment) };
+  }
 }
 
 /**
@@ -40,18 +29,18 @@ function expandTabs(content: string, startColumn: number) {
   let column = startColumn;
   let visible = 0;
 
-  for (const character of content) {
-    if (character === "\t") {
-      const width = codeTabSize - (column % codeTabSize);
-      text += " ".repeat(width);
-      column += width;
+  for (const { grapheme, width } of cells(content)) {
+    if (grapheme === "\t") {
+      const tabWidth = codeTabSize - (column % codeTabSize);
+      text += " ".repeat(tabWidth);
+      column += tabWidth;
       continue;
     }
 
-    text += character;
-    column += charWidth(character.codePointAt(0) ?? 0);
+    text += grapheme;
+    column += width;
 
-    if (!/\s/u.test(character)) {
+    if (!/^\s+$/u.test(grapheme)) {
       visible = column;
     }
   }
@@ -133,17 +122,26 @@ export function clipLines(lines: readonly CodeLine[], limit: number): CodeLine[]
     let column = 0;
 
     for (const span of line.spans) {
-      if (column >= budget) {
-        break;
+      let text = "";
+
+      for (const { grapheme, width } of cells(span.text)) {
+        // Whole graphemes only: half a wide character or a mark without its base is never drawn.
+        if (column + width > budget) {
+          break;
+        }
+        text += grapheme;
+        column += width;
       }
 
-      const remaining = budget - column;
-      const characters = Array.from(span.text);
-      const text = characters.slice(0, remaining).join("");
-      spans.push({ ...span, text });
-      column += characters.length;
+      if (text) {
+        spans.push({ ...span, text });
+      }
+
+      if (text.length < span.text.length) {
+        break;
+      }
     }
 
-    return { spans, columns: Math.min(line.columns, budget) };
+    return { spans, columns: column };
   });
 }

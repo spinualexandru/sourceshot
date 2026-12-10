@@ -1,16 +1,11 @@
 import { Copy, Download, Languages, WandSparkles, createElement, type IconNode } from "lucide";
 import { LitElement, css, html } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import { type CodeLanguage, type LanguageOption, languageOptions } from "@sourceshot/core";
+import { type CodeLanguage, languageOptions } from "@sourceshot/core";
 import "./tool-dropdown.ts";
-import type { ToolDropdownOption, ToolDropdownSelectEvent } from "./tool-dropdown.ts";
 
 export type ToolIslandActionEvent = CustomEvent<{
   action: "copy" | "export" | "format";
-}>;
-
-export type ToolIslandLanguageChangeEvent = CustomEvent<{
-  language: CodeLanguage;
 }>;
 
 @customElement("tool-island")
@@ -167,16 +162,8 @@ export class ToolIsland extends LitElement {
   @property({ type: Boolean, attribute: "language-open" })
   languageOpen = false;
 
-  @property({ attribute: false })
-  selectedLanguage: LanguageOption = languageOptions[0];
-
-  private get languageDropdownOptions(): ToolDropdownOption[] {
-    return languageOptions.map((language) => ({
-      label: language.label,
-      selected: language.value === this.selectedLanguage.value,
-      value: language.value,
-    }));
-  }
+  @property({ type: String, attribute: "selected-language" })
+  selectedLanguage: CodeLanguage = languageOptions[0].value;
 
   private emitAction(action: "copy" | "export" | "format") {
     this.dispatchEvent(
@@ -187,22 +174,6 @@ export class ToolIsland extends LitElement {
       }) satisfies ToolIslandActionEvent,
     );
   }
-
-  private readonly handleLanguageSelect = (event: ToolDropdownSelectEvent) => {
-    const language = languageOptions.find((option) => option.value === event.detail.value);
-
-    if (!language) {
-      return;
-    }
-
-    this.dispatchEvent(
-      new CustomEvent("language-change", {
-        bubbles: true,
-        composed: true,
-        detail: { language: language.value },
-      }) satisfies ToolIslandLanguageChangeEvent,
-    );
-  };
 
   private renderIcon(icon: IconNode) {
     return createElement(icon, {
@@ -249,16 +220,13 @@ export class ToolIsland extends LitElement {
       <tool-dropdown
         button-class-name="tool-island__button"
         dropdown-name="language"
-        label=${this.selectedLanguage.label}
-        label-data-attribute="data-language-label"
         listbox-label="Programming languages"
-        option-data-attribute="data-language"
         search-placeholder="Search languages"
         searchable
         .open=${this.languageOpen}
         .icon=${Languages}
-        .options=${this.languageDropdownOptions}
-        @tool-dropdown-select=${this.handleLanguageSelect}
+        .options=${languageOptions}
+        .selectedValue=${this.selectedLanguage}
       ></tool-dropdown>
     `;
   }

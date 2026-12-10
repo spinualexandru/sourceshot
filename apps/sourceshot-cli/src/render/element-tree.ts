@@ -108,7 +108,8 @@ export function buildElementTree({ lines, layout, style, grainStrength }: TreeIn
       position: "relative",
       alignItems: "center",
       justifyContent: "center",
-      overflow: "hidden",
+      // The SVG viewport already clips the frame. An extra Satori overflow mask
+      // here nests with the rounded card's mask and can make resvg abort on short text.
       backgroundImage: style.frameBase,
     },
     [

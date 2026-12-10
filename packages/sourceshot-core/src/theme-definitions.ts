@@ -1,4 +1,4 @@
-const sourceShotMonoVariables = {
+const monoVariables = {
   "--text": "#4f554f",
   "--text-h": "#222323",
   "--bg": "#f0f6f0",
@@ -32,10 +32,10 @@ const sourceShotMonoVariables = {
   "--code-container-overlay-opacity": "0.5",
 } as const;
 
-type ThemeCssVariableName = keyof typeof sourceShotMonoVariables;
+type ThemeCssVariableName = keyof typeof monoVariables;
 export type ThemeCssVariables = Readonly<Record<ThemeCssVariableName, string>>;
 
-const sourceShotMonoDarkVariables = {
+const monoDarkVariables = {
   "--text": "#d7ded7",
   "--text-h": "#f0f6f0",
   "--bg": "#222323",
@@ -69,7 +69,7 @@ const sourceShotMonoDarkVariables = {
   "--code-container-overlay-opacity": "0.48",
 } as const satisfies ThemeCssVariables;
 
-const sourceShotPeachVariables = {
+const peachVariables = {
   "--text": "#7a403b",
   "--text-h": "#4f2527",
   "--bg": "#f5ebe7",
@@ -103,7 +103,7 @@ const sourceShotPeachVariables = {
   "--code-container-overlay-opacity": "0.58",
 } as const satisfies ThemeCssVariables;
 
-const sourceShotOceanVariables = {
+const oceanVariables = {
   "--text": "#315176",
   "--text-h": "#142b57",
   "--bg": "#d2ebed",
@@ -162,40 +162,53 @@ export type CodeTokenType =
 
 export type CodeTokenStyle = { color: string; bold: boolean; italic: boolean };
 
-export type CodeThemeDefinition = {
+/** The colours Highlights paints code with. `code-highlight.ts` turns it into a Zed theme. */
+export type SyntaxPalette = {
+  /** Highlights theme name. */
   name: string;
-  displayName: string;
-  type: "light" | "dark";
   foreground: string;
   background: string;
   tokens: Readonly<Record<CodeTokenType, CodeTokenStyle>>;
 };
 
-function createCodeTheme({
+export type ThemeAppearance = "light" | "dark";
+
+/** Everything one public theme ID controls, for the website and the CLI alike. */
+export type ThemeDefinition = {
+  /**
+   * Public ID. Shared `#theme=` links, the stored website preference and the CLI's
+   * `--theme` all use it, so never rename one.
+   */
+  value: string;
+  label: string;
+  /** Drives `color-scheme` on the page. */
+  appearance: ThemeAppearance;
+  /** Page and card palette, applied as CSS custom properties. */
+  variables: ThemeCssVariables;
+  syntax: SyntaxPalette;
+};
+
+function createSyntaxPalette({
   background,
   comment,
-  displayName,
   foreground,
   functionName,
   keyword,
   literal,
   name,
   string,
-  type,
   typeName,
 }: {
   background: string;
   comment: string;
-  displayName: string;
   foreground: string;
   functionName: string;
   keyword: string;
   literal: string;
   name: string;
   string: string;
-  type: "light" | "dark";
   typeName: string;
-}): CodeThemeDefinition {
+}): SyntaxPalette {
   const style = (color: string, fontStyle: "bold" | "italic" | "" = "") => ({
     color,
     bold: fontStyle === "bold",
@@ -204,8 +217,6 @@ function createCodeTheme({
 
   return {
     name,
-    displayName,
-    type,
     foreground,
     background,
     tokens: {
@@ -233,103 +244,94 @@ function createCodeTheme({
   };
 }
 
-export const customCodeThemes = {
-  "sourceshot-mono": createCodeTheme({
-    name: "sourceshot-mono",
-    displayName: "Mono Light",
-    type: "light",
-    background: sourceShotMonoVariables["--bg"],
-    foreground: "#252a27",
-    comment: "#68736c",
-    keyword: "#62486d",
-    typeName: "#356455",
-    functionName: "#3d5f83",
-    string: "#8a5038",
-    literal: "#705e20",
-  }),
-  "sourceshot-mono-dark": createCodeTheme({
-    name: "sourceshot-mono-dark",
-    displayName: "Mono Dark",
-    type: "dark",
-    background: sourceShotMonoDarkVariables["--bg"],
-    foreground: "#f1f5f1",
-    comment: "#bec8c0",
-    keyword: "#efb6db",
-    typeName: "#9bd6c1",
-    functionName: "#abc7ed",
-    string: "#eebc96",
-    literal: "#ddd092",
-  }),
-  "sourceshot-peach": createCodeTheme({
-    name: "sourceshot-peach",
-    displayName: "Peach",
-    type: "light",
-    background: sourceShotPeachVariables["--code-bg"],
-    foreground: "#562e30",
-    comment: "#8c5e58",
-    keyword: "#a23938",
-    typeName: "#8e3d58",
-    functionName: "#b94743",
-    string: "#a94724",
-    literal: "#87510e",
-  }),
-  "sourceshot-ocean": createCodeTheme({
-    name: "sourceshot-ocean",
-    displayName: "Ocean Light",
-    type: "light",
-    background: sourceShotOceanVariables["--code-bg"],
-    foreground: "#1b365e",
-    comment: "#587791",
-    keyword: "#3d5c9c",
-    typeName: "#246d94",
-    functionName: "#3155a0",
-    string: "#176983",
-    literal: "#80518f",
-  }),
-} as const satisfies Record<string, CodeThemeDefinition>;
-
-export const appThemeDefinitions = [
+/** The theme registry: one entry per public theme ID, in menu order. */
+export const themeOptions = [
   {
-    label: "Mono",
     value: "mono",
-    codeTheme: "sourceshot-mono",
-    colorScheme: "light",
-    variables: sourceShotMonoVariables,
+    label: "Mono",
+    appearance: "light",
+    variables: monoVariables,
+    syntax: createSyntaxPalette({
+      name: "sourceshot-mono",
+      background: monoVariables["--bg"],
+      foreground: "#252a27",
+      comment: "#68736c",
+      keyword: "#62486d",
+      typeName: "#356455",
+      functionName: "#3d5f83",
+      string: "#8a5038",
+      literal: "#705e20",
+    }),
   },
   {
-    label: "Mono Dark",
     value: "mono-dark",
-    codeTheme: "sourceshot-mono-dark",
-    colorScheme: "dark",
-    variables: sourceShotMonoDarkVariables,
+    label: "Mono Dark",
+    appearance: "dark",
+    variables: monoDarkVariables,
+    syntax: createSyntaxPalette({
+      name: "sourceshot-mono-dark",
+      background: monoDarkVariables["--bg"],
+      foreground: "#f1f5f1",
+      comment: "#bec8c0",
+      keyword: "#efb6db",
+      typeName: "#9bd6c1",
+      functionName: "#abc7ed",
+      string: "#eebc96",
+      literal: "#ddd092",
+    }),
   },
   {
-    label: "Peach",
     value: "peach",
-    codeTheme: "sourceshot-peach",
-    colorScheme: "light",
-    variables: sourceShotPeachVariables,
+    label: "Peach",
+    appearance: "light",
+    variables: peachVariables,
+    syntax: createSyntaxPalette({
+      name: "sourceshot-peach",
+      background: peachVariables["--code-bg"],
+      foreground: "#562e30",
+      comment: "#8c5e58",
+      keyword: "#a23938",
+      typeName: "#8e3d58",
+      functionName: "#b94743",
+      string: "#a94724",
+      literal: "#87510e",
+    }),
   },
   {
-    label: "Ocean",
     value: "ocean",
-    codeTheme: "sourceshot-ocean",
-    colorScheme: "light",
-    variables: sourceShotOceanVariables,
+    label: "Ocean",
+    appearance: "light",
+    variables: oceanVariables,
+    syntax: createSyntaxPalette({
+      name: "sourceshot-ocean",
+      background: oceanVariables["--code-bg"],
+      foreground: "#1b365e",
+      comment: "#587791",
+      keyword: "#3d5c9c",
+      typeName: "#246d94",
+      functionName: "#3155a0",
+      string: "#176983",
+      literal: "#80518f",
+    }),
   },
-] as const;
+] as const satisfies readonly ThemeDefinition[];
 
-export type AppThemeDefinition = (typeof appThemeDefinitions)[number];
-export type AppThemeValue = AppThemeDefinition["value"];
-export type CodeThemeName = AppThemeDefinition["codeTheme"];
+export type ThemeOption = (typeof themeOptions)[number];
+export type AppTheme = ThemeOption["value"];
 
-export const themeCssVariableNames = Object.keys(
-  sourceShotMonoVariables,
-) as readonly ThemeCssVariableName[];
+export const defaultTheme = "mono" satisfies AppTheme;
 
-export function getThemeDefinition(theme: AppThemeValue) {
+export const themeCssVariableNames = Object.keys(monoVariables) as readonly ThemeCssVariableName[];
+
+export function isAppTheme(value: string | null): value is AppTheme {
+  return themeOptions.some((theme) => theme.value === value);
+}
+
+/** The single lookup from a theme ID to its definition. */
+export function getTheme(theme: AppTheme): ThemeDefinition {
   return (
-    appThemeDefinitions.find((themeDefinition) => themeDefinition.value === theme) ??
-    appThemeDefinitions[0]
+    themeOptions.find((option) => option.value === theme) ??
+    themeOptions.find((option) => option.value === defaultTheme) ??
+    themeOptions[0]
   );
 }

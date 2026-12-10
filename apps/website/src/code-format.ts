@@ -12,42 +12,14 @@ type FormatterConfig = {
   parser: Options["parser"];
 };
 
-let htmlPlugins: Promise<Plugin[]> | undefined;
-let javascriptPlugins: Promise<Plugin[]> | undefined;
-let markdownPlugins: Promise<Plugin[]> | undefined;
-let postcssPlugins: Promise<Plugin[]> | undefined;
-let typescriptPlugins: Promise<Plugin[]> | undefined;
-
-function loadHtmlPlugins() {
-  htmlPlugins ??= import("prettier/plugins/html").then((plugin) => [plugin]);
-  return htmlPlugins;
-}
-
-function loadJavascriptPlugins() {
-  javascriptPlugins ??= Promise.all([
-    import("prettier/plugins/babel"),
-    import("prettier/plugins/estree"),
-  ]);
-  return javascriptPlugins;
-}
-
-function loadMarkdownPlugins() {
-  markdownPlugins ??= import("prettier/plugins/markdown").then((plugin) => [plugin]);
-  return markdownPlugins;
-}
-
-function loadPostcssPlugins() {
-  postcssPlugins ??= import("prettier/plugins/postcss").then((plugin) => [plugin]);
-  return postcssPlugins;
-}
-
-function loadTypescriptPlugins() {
-  typescriptPlugins ??= Promise.all([
-    import("prettier/plugins/typescript"),
-    import("prettier/plugins/estree"),
-  ]);
-  return typescriptPlugins;
-}
+// Each parser loads on first use; the module cache keeps repeat imports free.
+const loadHtmlPlugins = () => import("prettier/plugins/html").then((plugin) => [plugin]);
+const loadJavascriptPlugins = () =>
+  Promise.all([import("prettier/plugins/babel"), import("prettier/plugins/estree")]);
+const loadMarkdownPlugins = () => import("prettier/plugins/markdown").then((plugin) => [plugin]);
+const loadPostcssPlugins = () => import("prettier/plugins/postcss").then((plugin) => [plugin]);
+const loadTypescriptPlugins = () =>
+  Promise.all([import("prettier/plugins/typescript"), import("prettier/plugins/estree")]);
 
 const formatterConfigs: Partial<Record<SyntaxLanguage, FormatterConfig>> = {
   css: { loadPlugins: loadPostcssPlugins, parser: "css" },

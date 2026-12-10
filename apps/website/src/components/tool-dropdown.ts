@@ -2,10 +2,10 @@ import { Search, X, createElement, type IconNode } from "lucide";
 import { LitElement, css, html, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
+/** Any `{ label, value }` list, such as `languageOptions` or `themeOptions`, as-is. */
 export type ToolDropdownOption = {
-  label: string;
-  selected: boolean;
-  value: string;
+  readonly label: string;
+  readonly value: string;
 };
 
 export type ToolDropdownSelectEvent = CustomEvent<{
@@ -405,14 +405,8 @@ export class ToolDropdown extends LitElement {
   @property({ type: String, attribute: "dropdown-name" })
   dropdownName = "";
 
-  @property({ type: String })
-  label = "";
-
   @property({ attribute: false })
   icon?: IconNode;
-
-  @property({ type: String, attribute: "label-data-attribute" })
-  labelDataAttribute = "";
 
   @property({ type: String, attribute: "listbox-label" })
   listboxLabel = "";
@@ -420,11 +414,11 @@ export class ToolDropdown extends LitElement {
   @property({ type: Boolean, reflect: true })
   open = false;
 
-  @property({ type: String, attribute: "option-data-attribute" })
-  optionDataAttribute = "";
-
   @property({ attribute: false })
-  options: ToolDropdownOption[] = [];
+  options: readonly ToolDropdownOption[] = [];
+
+  @property({ type: String, attribute: "selected-value" })
+  selectedValue = "";
 
   @property({ type: Boolean })
   searchable = false;
@@ -454,7 +448,7 @@ export class ToolDropdown extends LitElement {
     });
   }
 
-  private get filteredOptions(): ToolDropdownOption[] {
+  private get filteredOptions(): readonly ToolDropdownOption[] {
     const query = this.searchQuery.trim().toLowerCase();
 
     if (!this.searchable || !query) {
@@ -507,18 +501,6 @@ export class ToolDropdown extends LitElement {
     );
   }
 
-  private renderLabel() {
-    if (this.labelDataAttribute === "data-language-label") {
-      return html`<span class="tool-island__label" data-language-label>${this.label}</span>`;
-    }
-
-    if (this.labelDataAttribute === "data-theme-label") {
-      return html`<span class="tool-island__label" data-theme-label>${this.label}</span>`;
-    }
-
-    return html`<span class="tool-island__label">${this.label}</span>`;
-  }
-
   private renderIcon() {
     if (!this.icon) {
       return null;
@@ -532,44 +514,12 @@ export class ToolDropdown extends LitElement {
   }
 
   private renderOption(option: ToolDropdownOption) {
-    const ariaSelected = String(option.selected);
-
-    if (this.optionDataAttribute === "data-language") {
-      return html`
-        <button
-          class="tool-island__option"
-          type="button"
-          role="option"
-          data-language=${option.value}
-          aria-selected=${ariaSelected}
-          @click=${() => this.emitSelection(option.value)}
-        >
-          ${option.label}
-        </button>
-      `;
-    }
-
-    if (this.optionDataAttribute === "data-theme") {
-      return html`
-        <button
-          class="tool-island__option"
-          type="button"
-          role="option"
-          data-theme=${option.value}
-          aria-selected=${ariaSelected}
-          @click=${() => this.emitSelection(option.value)}
-        >
-          ${option.label}
-        </button>
-      `;
-    }
-
     return html`
       <button
         class="tool-island__option"
         type="button"
         role="option"
-        aria-selected=${ariaSelected}
+        aria-selected=${String(option.value === this.selectedValue)}
         @click=${() => this.emitSelection(option.value)}
       >
         ${option.label}
@@ -626,12 +576,10 @@ export class ToolDropdown extends LitElement {
 
   protected override render() {
     const options = this.filteredOptions;
+    const label = this.options.find((option) => option.value === this.selectedValue)?.label ?? "";
 
     return html`
-      <div
-        class=${`tool-island__dropdown${this.open ? " is-open" : ""}`}
-        data-dropdown=${this.dropdownName}
-      >
+      <div class=${`tool-island__dropdown${this.open ? " is-open" : ""}`}>
         <button
           class=${`${this.buttonClassName} tool-island__select`}
           type="button"
@@ -640,7 +588,7 @@ export class ToolDropdown extends LitElement {
           @click=${this.emitToggle}
         >
           <span class="tool-island__select-content"
-            >${this.renderIcon()} ${this.renderLabel()}</span
+            >${this.renderIcon()} <span class="tool-island__label">${label}</span></span
           >
         </button>
         <div class="tool-island__menu">

@@ -1,86 +1,90 @@
 import { type CodeLanguage, type SyntaxLanguage } from "./code-options.ts";
 
-export function detectCodeLanguage(code: string): SyntaxLanguage {
-  const trimmedCode = code.trim();
-  const hasStrongTypeScriptSignals =
-    /\b(?:interface|type|enum)\s+\w+/.test(trimmedCode) ||
-    /\bimport\s+type\b/.test(trimmedCode) ||
-    /\b(?:as\s+const|satisfies\s+\w)/.test(trimmedCode);
-  const hasTypeScriptSignals =
-    hasStrongTypeScriptSignals || /:\s*[A-Z_a-z][\w<>{}[\], |]*(?:[,)=;]|=>)/.test(trimmedCode);
+const htmlDocumentPattern = /^<!doctype\s+html\b/i;
+const markupTagPattern = /(?:^|[\s>])<\/?[a-z][\w:-]*(?:\s[^<>]*|\/?)>/i;
+const jsxSignalPatterns = [
+  /\b(?:className|on[A-Z]\w*|use[A-Z]\w*)=/,
+  /<[A-Z][\w.]*[\s>/]/,
+  /<[^>]+>[\s\S]*\{[\s\S]*\}[\s\S]*<\/[^>]+>/,
+];
+const jsxElementPattern = /<[A-Z_a-z][\w.:-]*(?:\s[^>]*)?>[\s\S]*<\/[A-Z_a-z][\w.:-]*>/;
 
-  if (!trimmedCode) {
-    return "typescript";
+const markdownFencePattern = /```[\s\S]*```/;
+const markdownLinePattern = /^(?:#|\s*[-*]\s|\s*\d+\.\s|>|\|)/m;
+
+/**
+ * Lines only Python writes this way. `import` must name bare modules (`import os.path as p`,
+ * `import a, b`); JavaScript's `import x from "y"` and `import type { T }` do not qualify.
+ */
+const pythonStructurePatterns = [
+  /^\s*def\s+\w+\s*\(/m,
+  /^\s*class\s+\w+\s*[:(]/m,
+  /^\s*from\s+\.*\w[\w.]*\s+import\s+/m,
+  /^\s*import\s+[\w.]+(?:\s+as\s+\w+)?(?:\s*,\s*[\w.]+(?:\s+as\s+\w+)?)*\s*(?:#.*)?$/m,
+];
+const pythonStatementPatterns = [
+  /\bprint\s*\(/,
+  /^\s*(?:if|for|while|with|try|except|elif)\b.*:\s*$/m,
+];
+
+const goPatterns = [/\bpackage\s+main\b/, /\bfunc\s+\w+\s*\(/];
+const rustPattern = /\bfn\s+\w+\s*\(|\blet\s+mut\b|\bimpl\s+\w+|\btrait\s+\w+|println!\s*\(/;
+
+const cssPatterns = [
+  /(?:^|[{};])\s*(?:[.#][\w-]+|\w[\w-]*|\*)[\w\s.#:[\],>+~-]*\{\s*[\w-]+\s*:/,
+  /@(?:media|supports|container|keyframes)\b/,
+];
+const javascriptPattern = /\b(?:const|let|var|function|import|export|class)\b/;
+
+const strongTypeScriptPatterns = [
+  /\b(?:interface|type|enum)\s+\w+/,
+  /\bimport\s+type\b/,
+  /\b(?:as\s+const|satisfies\s+\w)/,
+];
+const typeAnnotationPattern = /:\s*[A-Z_a-z][\w<>{}[\], |]*(?:[,)=;]|=>)/;
+
+const matchesAny = (patterns: readonly RegExp[], code: string) =>
+  patterns.some((pattern) => pattern.test(code));
+
+function parsesAsJson(code: string) {
+  if (!/^[{[]/.test(code)) {
+    return false;
   }
 
-  if (/^[{[]/.test(trimmedCode)) {
-    try {
-      JSON.parse(trimmedCode);
-      return "json";
-    } catch {
-      // Continue with syntax heuristics.
-    }
+  try {
+    JSON.parse(code);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function detectCodeLanguage(source: string): SyntaxLanguage {
+  const code = source.trim();
+  if (!code) return "typescript";
+  if (parsesAsJson(code)) return "json";
+
+  const strongTypeScript = matchesAny(strongTypeScriptPatterns, code);
+  const typeScript = strongTypeScript || typeAnnotationPattern.test(code);
+  if (htmlDocumentPattern.test(code) || markupTagPattern.test(code)) {
+    if (!matchesAny(jsxSignalPatterns, code)) return "html";
+    return typeScript ? "tsx" : "jsx";
   }
 
-  if (
-    /^<!doctype\s+html\b/i.test(trimmedCode) ||
-    /(?:^|[\s>])<\/?[a-z][\w:-]*(?:\s[^<>]*|\/?)>/i.test(trimmedCode)
-  ) {
-    const hasJsxSignals =
-      /\b(?:className|on[A-Z]\w*|use[A-Z]\w*)=/.test(trimmedCode) ||
-      /<[A-Z][\w.]*[\s>/]/.test(trimmedCode) ||
-      /<[^>]+>[\s\S]*\{[\s\S]*\}[\s\S]*<\/[^>]+>/.test(trimmedCode);
-    if (hasJsxSignals) {
-      return hasTypeScriptSignals ? "tsx" : "jsx";
-    }
+  // Python declarations outweigh a leading "# comment", but can also occur inside a fence.
+  if (markdownFencePattern.test(code)) return "markdown";
+  if (matchesAny(pythonStructurePatterns, code)) return "python";
+  if (markdownLinePattern.test(code)) return "markdown";
+  if (matchesAny(goPatterns, code)) return "go";
+  if (rustPattern.test(code)) return "rust";
+  if (matchesAny(pythonStatementPatterns, code)) return "python";
 
-    return "html";
-  }
-
-  if (/^(?:#|\s*[-*]\s|\s*\d+\.\s|>|\|)/m.test(trimmedCode) || /```[\s\S]*```/.test(trimmedCode)) {
-    return "markdown";
-  }
-
-  if (/\bpackage\s+main\b/.test(trimmedCode) || /\bfunc\s+\w+\s*\(/.test(trimmedCode)) {
-    return "go";
-  }
-
-  if (/\bfn\s+\w+\s*\(|\blet\s+mut\b|\bimpl\s+\w+|\btrait\s+\w+|println!\s*\(/.test(trimmedCode)) {
-    return "rust";
-  }
-
-  if (
-    /^\s*(?:from\s+\w[\w.]*\s+import\s+|import\s+\w|def\s+\w+\s*\(|class\s+\w+\s*[:(])/m.test(
-      trimmedCode,
-    ) ||
-    /\bprint\s*\(|^\s*(?:if|for|while|with|try|except|elif)\b.*:\s*$/m.test(trimmedCode)
-  ) {
-    return "python";
-  }
-
-  if (hasStrongTypeScriptSignals) {
-    return "typescript";
-  }
-
-  if (
-    /(?:^|[{};])\s*(?:[.#][\w-]+|\w[\w-]*|\*)[\w\s.#:[\],>+~-]*\{\s*[\w-]+\s*:/.test(trimmedCode) ||
-    /@(media|supports|container|keyframes)\b/.test(trimmedCode)
-  ) {
-    return "css";
-  }
-
-  if (/<[A-Z_a-z][\w.:-]*(?:\s[^>]*)?>[\s\S]*<\/[A-Z_a-z][\w.:-]*>/.test(trimmedCode)) {
-    return hasTypeScriptSignals ? "tsx" : "jsx";
-  }
-
-  if (hasTypeScriptSignals) {
-    return "typescript";
-  }
-
-  if (/\b(?:const|let|var|function|import|export|class)\b/.test(trimmedCode)) {
-    return "javascript";
-  }
-
+  // A property like `color: red;` also matches the weaker type-annotation heuristic.
+  if (strongTypeScript) return "typescript";
+  if (matchesAny(cssPatterns, code)) return "css";
+  if (jsxElementPattern.test(code)) return typeScript ? "tsx" : "jsx";
+  if (typeScript) return "typescript";
+  if (javascriptPattern.test(code)) return "javascript";
   return "typescript";
 }
 

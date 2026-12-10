@@ -17,6 +17,7 @@ catalog:
   prettier: ^3.9.10
   lucide: ^1.61.0
   satori: ^0.64.3
+  string-width: ^9.0.0
   "@types/react": ^19.3.0
 overrides:
   vite@*: "catalog:"

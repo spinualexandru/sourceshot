@@ -4,7 +4,6 @@ import {
   type AppTheme,
   type LanguageOption,
   isAppTheme,
-  isCodeLanguage,
   languageOptions,
   renderCodeHtml,
 } from "@sourceshot/core";
@@ -12,13 +11,12 @@ import { formatCode } from "./code-format.ts";
 import "./components/code-window.ts";
 import type { SourceCodeWindow } from "./components/code-window.ts";
 import "./components/theme-switcher.ts";
-import type { ThemeSwitcherChangeEvent } from "./components/theme-switcher.ts";
-import type { ToolDropdownToggleEvent } from "./components/tool-dropdown.ts";
-import "./components/tool-island.ts";
 import type {
-  ToolIslandActionEvent,
-  ToolIslandLanguageChangeEvent,
-} from "./components/tool-island.ts";
+  ToolDropdownSelectEvent,
+  ToolDropdownToggleEvent,
+} from "./components/tool-dropdown.ts";
+import "./components/tool-island.ts";
+import type { ToolIslandActionEvent } from "./components/tool-island.ts";
 import { initialCode } from "./sample-code.ts";
 import { copyPageSnapshotToClipboard, downloadPageSnapshot } from "./snapshot-export.ts";
 import { applyTheme, getStoredTheme, storeTheme } from "./theme.ts";
@@ -219,25 +217,18 @@ export class SourceCodeEditor extends LitElement {
     this.toggleDropdown(dropdownName);
   };
 
-  private readonly handleLanguageChange = (event: ToolIslandLanguageChangeEvent) => {
-    const nextLanguage = event.detail.language;
+  /** Both dropdowns' selections arrive here, composed out of their shadow roots. */
+  private readonly handleDropdownSelect = (event: ToolDropdownSelectEvent) => {
+    const { dropdownName, value } = event.detail;
 
-    if (!isCodeLanguage(nextLanguage)) {
-      return;
-    }
+    if (dropdownName === "language") {
+      const language = languageOptions.find((option) => option.value === value);
 
-    const language = languageOptions.find((option) => option.value === nextLanguage);
-
-    if (language) {
-      this.selectLanguage(language);
-    }
-  };
-
-  private readonly handleThemeChange = (event: ThemeSwitcherChangeEvent) => {
-    const nextTheme = event.detail.theme;
-
-    if (isAppTheme(nextTheme)) {
-      this.selectTheme(nextTheme);
+      if (language) {
+        this.selectLanguage(language);
+      }
+    } else if (dropdownName === "theme" && isAppTheme(value)) {
+      this.selectTheme(value);
     }
   };
 
@@ -272,7 +263,7 @@ export class SourceCodeEditor extends LitElement {
         aria-label="Theme selector"
         .open=${this.isDropdownOpen("theme")}
         .selectedTheme=${this.selectedTheme}
-        @theme-change=${this.handleThemeChange}
+        @tool-dropdown-select=${this.handleDropdownSelect}
         @tool-dropdown-toggle=${this.handleDropdownToggle}
       ></theme-switcher>
     `;
@@ -286,8 +277,8 @@ export class SourceCodeEditor extends LitElement {
         .exportInProgress=${this.exportInProgress}
         .formatInProgress=${this.formatInProgress}
         .languageOpen=${this.isDropdownOpen("language")}
-        .selectedLanguage=${this.selectedLanguage}
-        @language-change=${this.handleLanguageChange}
+        .selectedLanguage=${this.selectedLanguage.value}
+        @tool-dropdown-select=${this.handleDropdownSelect}
         @tool-action=${this.handleToolAction}
         @tool-dropdown-toggle=${this.handleDropdownToggle}
       ></tool-island>

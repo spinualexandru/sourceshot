@@ -1,33 +1,28 @@
 export {
-  type AppTheme,
   type CodeLanguage,
-  type CodeTheme,
   type LanguageOption,
   type SyntaxLanguage,
-  type ThemeOption,
-  defaultTheme,
-  getThemeOption,
-  isAppTheme,
   isCodeLanguage,
   languageOptions,
   syntaxLanguageOptions,
-  themeOptions,
 } from "./code-options.ts";
 
 export { detectCodeLanguage, resolveCodeLanguage } from "./language-detection.ts";
 
 export {
-  type AppThemeDefinition,
-  type AppThemeValue,
-  type CodeThemeDefinition,
-  type CodeThemeName,
-  type CodeTokenType,
+  type AppTheme,
   type CodeTokenStyle,
+  type CodeTokenType,
+  type SyntaxPalette,
+  type ThemeAppearance,
   type ThemeCssVariables,
-  appThemeDefinitions,
-  customCodeThemes,
-  getThemeDefinition,
+  type ThemeDefinition,
+  type ThemeOption,
+  defaultTheme,
+  getTheme,
+  isAppTheme,
   themeCssVariableNames,
+  themeOptions,
 } from "./theme-definitions.ts";
 
 export {

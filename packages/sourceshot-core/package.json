@@ -18,10 +18,11 @@
   },
   "scripts": {
     "build": "tsc",
-    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck",
+    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test",
     "format": "vp fmt src package.json tsconfig.json .oxfmtrc.json",
     "format:check": "vp fmt --check src package.json tsconfig.json .oxfmtrc.json",
     "lint": "vp lint src",
+    "test": "vp test run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -1,12 +1,7 @@
 import { LitElement, css, html } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import { type AppTheme, defaultTheme, getThemeOption, themeOptions } from "@sourceshot/core";
+import { type AppTheme, defaultTheme, themeOptions } from "@sourceshot/core";
 import "./tool-dropdown.ts";
-import type { ToolDropdownOption, ToolDropdownSelectEvent } from "./tool-dropdown.ts";
-
-export type ThemeSwitcherChangeEvent = CustomEvent<{
-  theme: AppTheme;
-}>;
 
 @customElement("theme-switcher")
 export class ThemeSwitcher extends LitElement {
@@ -62,43 +57,16 @@ export class ThemeSwitcher extends LitElement {
   @property({ type: String, attribute: "selected-theme" })
   selectedTheme: AppTheme = defaultTheme;
 
-  private get themeDropdownOptions(): ToolDropdownOption[] {
-    return themeOptions.map((theme) => ({
-      label: theme.label,
-      selected: theme.value === this.selectedTheme,
-      value: theme.value,
-    }));
-  }
-
-  private readonly handleThemeSelect = (event: ToolDropdownSelectEvent) => {
-    const theme = themeOptions.find((option) => option.value === event.detail.value);
-
-    if (!theme) {
-      return;
-    }
-
-    this.dispatchEvent(
-      new CustomEvent("theme-change", {
-        bubbles: true,
-        composed: true,
-        detail: { theme: theme.value },
-      }) satisfies ThemeSwitcherChangeEvent,
-    );
-  };
-
   protected override render() {
     return html`
       <tool-dropdown
         button-class-name="theme-switcher__button"
         dropdown-name="theme"
-        label=${getThemeOption(this.selectedTheme).label}
-        label-data-attribute="data-theme-label"
         listbox-label="Themes"
-        option-data-attribute="data-theme"
         placement="below"
         .open=${this.open}
-        .options=${this.themeDropdownOptions}
-        @tool-dropdown-select=${this.handleThemeSelect}
+        .options=${themeOptions}
+        .selectedValue=${this.selectedTheme}
       ></tool-dropdown>
     `;
   }

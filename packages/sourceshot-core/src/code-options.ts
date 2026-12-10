@@ -1,5 +1,3 @@
-import { appThemeDefinitions } from "./theme-definitions.ts";
-
 /**
  * The languages SourceShot offers, sorted by label. Values are Highlights language names
  * (`toHighlightLanguage` checks this); they appear in shared `#lang=` links and CLI flags,
@@ -99,29 +97,6 @@ export type LanguageOption = (typeof languageOptions)[number];
 export type CodeLanguage = LanguageOption["value"];
 export type SyntaxLanguage = (typeof syntaxLanguageOptions)[number]["value"];
 
-export const themeOptions = appThemeDefinitions.map(({ codeTheme, label, value }) => ({
-  codeTheme,
-  label,
-  value,
-}));
-
-export type ThemeOption = (typeof themeOptions)[number];
-export type AppTheme = ThemeOption["value"];
-export type CodeTheme = ThemeOption["codeTheme"];
-
-export const defaultTheme = "mono" satisfies AppTheme;
-
 export function isCodeLanguage(value: string | null): value is CodeLanguage {
   return languageOptions.some((language) => language.value === value);
-}
-
-export function isAppTheme(value: string | null): value is AppTheme {
-  return themeOptions.some((theme) => theme.value === value);
-}
-
-export function getThemeOption(theme: AppTheme) {
-  const defaultThemeOption =
-    themeOptions.find((themeOption) => themeOption.value === defaultTheme) ?? themeOptions[0];
-
-  return themeOptions.find((themeOption) => themeOption.value === theme) ?? defaultThemeOption;
 }

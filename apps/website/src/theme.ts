@@ -1,7 +1,7 @@
 import {
   type AppTheme,
   defaultTheme,
-  getThemeDefinition,
+  getTheme,
   isAppTheme,
   themeCssVariableNames,
 } from "@sourceshot/core";
@@ -30,12 +30,12 @@ export function applyTheme(theme: AppTheme) {
 }
 
 export function applyThemeProperties(element: HTMLElement, theme: AppTheme) {
-  const themeDefinition = getThemeDefinition(theme);
+  const { appearance, variables } = getTheme(theme);
 
   element.dataset.theme = theme;
-  element.style.setProperty("color-scheme", themeDefinition.colorScheme);
+  element.style.setProperty("color-scheme", appearance);
 
   for (const variableName of themeCssVariableNames) {
-    element.style.setProperty(variableName, themeDefinition.variables[variableName]);
+    element.style.setProperty(variableName, variables[variableName]);
   }
 }
