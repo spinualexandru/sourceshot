@@ -2,6 +2,7 @@
 
 import { Command, Option } from "commander";
 import { defaultTheme, languageOptions, themeOptions } from "@sourceshot/core";
+import manifest from "../package.json" with { type: "json" };
 import { type ShotOptions, runShot } from "./commands/shot.ts";
 import { parseMaxWidth, parseNumber } from "./cli-options.ts";
 import { CliError } from "./errors.ts";
@@ -10,7 +11,7 @@ import { defaultGrainStrength } from "./render/grain.ts";
 const program = new Command()
   .name("sourceshot")
   .description("Render source code to a PNG snapshot")
-  .version("0.0.0")
+  .version(manifest.version)
   .argument("[file]", "source file to render; omit to read stdin")
   .option("-o, --output <path>", "output PNG path")
   .addOption(
