@@ -101,6 +101,11 @@ function toHighlightTheme({ appearance, syntax }: ThemeDefinition): Theme {
   return highlightTheme;
 }
 
+/** Preloads the WebAssembly highlighter in the background. */
+export async function warmupHighlighter(): Promise<void> {
+  await getHighlights();
+}
+
 /** Resolves the language and theme both renderers share, so their colours can never drift. */
 async function prepareHighlight(code: string, language: CodeLanguage, theme: AppTheme) {
   // An empty editor still renders one line, keeping the card and caret the same height.

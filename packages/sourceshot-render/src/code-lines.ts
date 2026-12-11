@@ -17,6 +17,11 @@ function* cells(text: string) {
   }
 }
 
+/** Monospace cells a single code point advances, measured the same way as `cells`. */
+export function charWidth(codePoint: number) {
+  return stringWidth(String.fromCodePoint(codePoint));
+}
+
 /**
  * Expands tabs to spaces ourselves rather than relying on satori's `tabSize`, so the
  * measured column count and the rendered text can never disagree.

@@ -218,7 +218,7 @@ export function optimizeSatoriSvg(svg: string, options: OptimizeSvgOptions = {})
     const innerClipMatch = innerCardClipPattern.exec(out);
 
     out = out
-      .replace(/<g filter="url\(#satori_s-[^)]+\)"[^>]*>[\s\S]*?<\/g>/g, "")
+      .replace(/<g\b[^>]*\bfilter="url\(#satori_s-[^)]+\)"[^>]*>[\s\S]*?<\/g>/g, "")
       .replace(/<filter id="satori_s-[^"]+"[^>]*>[\s\S]*?<\/filter>/g, "")
       .replace(/<mask id="satori_ms-[^"]+"[^>]*>[\s\S]*?<\/mask>/g, "");
 

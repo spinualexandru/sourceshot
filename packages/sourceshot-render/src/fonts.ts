@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /**
  * satori has no access to system fonts and does not synthesize faces, and the code
@@ -11,6 +12,8 @@ const faces = [
   { file: "JetBrainsMono-Italic.ttf", weight: 400, style: "italic" },
   { file: "JetBrainsMono-BoldItalic.ttf", weight: 700, style: "italic" },
 ] as const;
+
+export type FontStyleId = 0 | 1 | 2 | 3;
 
 export const codeFontFamily = "JetBrains Mono";
 
@@ -24,6 +27,20 @@ export type LoadedFont = {
   style: "normal" | "italic";
 };
 
+export function resolveCodeFontPaths(fontsDir?: string): readonly [string, string, string, string] {
+  const resolveFace = (file: string) =>
+    fontsDir
+      ? join(fontsDir, file)
+      : fileURLToPath(new URL(`../assets/fonts/${file}`, import.meta.url));
+
+  return [
+    resolveFace(faces[0].file),
+    resolveFace(faces[1].file),
+    resolveFace(faces[2].file),
+    resolveFace(faces[3].file),
+  ];
+}
+
 const fontsCache = new Map<string, Promise<LoadedFont[]>>();
 
 export function loadCodeFonts(fontsDir?: string) {
@@ -31,14 +48,13 @@ export function loadCodeFonts(fontsDir?: string) {
   let cached = fontsCache.get(key);
 
   if (!cached) {
+    const paths = resolveCodeFontPaths(fontsDir);
     cached = Promise.all(
-      faces.map(async (face) => ({
+      faces.map(async (face, index) => ({
         name: codeFontFamily,
         weight: face.weight,
         style: face.style,
-        data: fontsDir
-          ? await readFile(join(fontsDir, face.file))
-          : await readFile(new URL(`../assets/fonts/${face.file}`, import.meta.url)),
+        data: await readFile(paths[index]),
       })),
     );
     fontsCache.set(key, cached);

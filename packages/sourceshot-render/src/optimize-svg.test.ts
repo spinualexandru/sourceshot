@@ -74,7 +74,7 @@ describe("optimizeSatoriSvg", () => {
     const input = [
       '<filter id="satori_s-id-5-1" x="-57%" y="-113%" width="214%" height="326%"><feGaussianBlur stdDeviation="23"/></filter>',
       '<mask id="satori_ms-id-5-1"><rect width="800" height="600" fill="#fff"/><path x="64" y="64" width="672" height="472" d="M96,64"/></mask>',
-      '<g filter="url(#satori_s-id-5-1)" mask="url(#satori_ms-id-5-1)"><path d="M96,64"/></g>',
+      '<g mask="url(#satori_ms-id-5-1)" filter="url(#satori_s-id-5-1)"><path d="M96,64"/></g>',
       '<path x="64" y="64" width="672" height="472" d="M96,64"/>',
     ].join("");
 
