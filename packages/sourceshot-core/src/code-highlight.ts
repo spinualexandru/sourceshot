@@ -116,6 +116,11 @@ function getHighlights() {
   return highlightsPromise;
 }
 
+/** Preloads the `@pierre/highlights` WebAssembly engine in the background. */
+export async function warmupHighlighter(): Promise<void> {
+  await getHighlights();
+}
+
 async function highlight(code: string, language: CodeLanguage, theme: AppTheme) {
   const source = code || " ";
   const { codeToTokens } = await getHighlights();

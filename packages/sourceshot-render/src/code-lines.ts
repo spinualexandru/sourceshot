@@ -24,7 +24,7 @@ const wideRanges: readonly (readonly [number, number])[] = [
   [0x20000, 0x2fffd],
 ];
 
-function charWidth(codePoint: number) {
+export function charWidth(codePoint: number) {
   return wideRanges.some(([start, end]) => codePoint >= start && codePoint <= end) ? 2 : 1;
 }
 

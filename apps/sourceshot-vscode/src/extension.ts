@@ -1,7 +1,7 @@
 import { basename, join } from "node:path";
 import * as vscode from "vscode";
 import { themeOptions } from "@sourceshot/core";
-import { copyPngToClipboard, disposeClipboard } from "./clipboard.ts";
+import { copyPngToClipboard, disposeClipboard, warmupClipboard } from "./clipboard.ts";
 import { getExtensionSettings } from "./config.ts";
 import { resolveEditorLanguage } from "./language.ts";
 import { createSnapshotRenderer } from "./renderer.ts";
@@ -102,6 +102,10 @@ export function activate(context: vscode.ExtensionContext) {
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   let statusResetTimer: ReturnType<typeof setTimeout> | undefined;
 
+  // Pre-warm WASM, highlighter, fonts, grain tile, and Windows clipboard daemon in the background.
+  void renderer.warmup().catch(() => {});
+  warmupClipboard();
+
   const showTransientStatus = (text: string, durationMs = 3000) => {
     if (statusResetTimer) {
       clearTimeout(statusResetTimer);
@@ -130,15 +134,14 @@ export function activate(context: vscode.ExtensionContext) {
 
     showTransientStatus("$(loading~spin) SourceShot: Capturing...", 0);
 
-    // Run the ~225ms flash concurrently with async SVG generation, and only run
-    // synchronous WASM rasterization after the flash has completely cleared so the
-    // flash animation can never freeze mid-frame.
+    // Run the ~225ms flash concurrently with cooperative PNG rendering + async zlib
+    // compression so the flash animates smoothly while the image is already ready to copy.
     const flashPromise =
       settings.shutterEffect === "flash" ? shutter.flash(source.flashEditor) : Promise.resolve();
 
     try {
-      const [{ svg, width, height, pixelRatio }] = await Promise.all([
-        renderer.renderSvg({
+      const [{ png, width, height }] = await Promise.all([
+        renderer.renderPng({
           code: source.code,
           language,
           theme: settings.theme,
@@ -150,7 +153,6 @@ export function activate(context: vscode.ExtensionContext) {
         flashPromise,
       ]);
 
-      const png = Buffer.from(await renderer.rasterizeSvg(svg, pixelRatio));
       await copyPngToClipboard(png);
       showTransientStatus(`$(device-camera) SourceShot copied (${width}×${height})`, 3200);
     } catch (error) {

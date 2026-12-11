@@ -93,6 +93,10 @@ class WindowsClipboardWorker {
     return child;
   }
 
+  warmup() {
+    this.ensureChild();
+  }
+
   copyFile(filePath: string): Promise<boolean> {
     if (filePath.includes("\n") || filePath.includes("\r")) {
       return Promise.resolve(false);
@@ -144,6 +148,18 @@ class WindowsClipboardWorker {
 }
 
 let windowsWorker: WindowsClipboardWorker | undefined;
+
+/**
+ * Eagerly spawns the persistent Windows STA PowerShell clipboard worker so .NET
+ * assembly loading overlaps with extension startup and rendering rather than adding
+ * ~600 ms on the first screenshot.
+ */
+export function warmupClipboard() {
+  if (process.platform === "win32") {
+    windowsWorker ??= new WindowsClipboardWorker();
+    windowsWorker.warmup();
+  }
+}
 
 export function disposeClipboard() {
   windowsWorker?.dispose();

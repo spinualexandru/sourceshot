@@ -1,19 +1,26 @@
-import satori from "satori";
-import type { ReactNode } from "react";
 import {
   type AppTheme,
   type CodeLanguage,
+  cardBorderWidth,
+  cardPadding,
+  editorPadding,
   getSnapshotPixelRatio,
-  getThemeDefinition,
   renderCodeTokens,
 } from "@sourceshot/core";
 import { clipLines, maxColumns, toCodeLines, trimTrailingBlankLines } from "./code-lines.ts";
-import { buildElementTree } from "./element-tree.ts";
-import { loadCodeFonts } from "./fonts.ts";
-import { type SvgRasterizer, defaultGrainStrength, getGrainTile } from "./grain.ts";
+import { compositeSnapshot } from "./compositor.ts";
+import { ensureGlyphAtlas, prepareCodeLines } from "./glyph-atlas.ts";
+import {
+  type RawSvgRasterizer,
+  type SvgRasterizer,
+  defaultGrainStrength,
+  getGrainTile,
+  getGrainTilePixels,
+} from "./grain.ts";
 import { computeLayout } from "./layout-metrics.ts";
-import { optimizeSatoriSvg } from "./optimize-svg.ts";
-import { resolveThemeStyle } from "./theme-style.ts";
+import { encodeRgbScanlinesToPng } from "./png-encode.ts";
+import { buildSnapshotSvg } from "./snapshot-svg.ts";
+import { resolveThemePaint } from "./theme-paint.ts";
 
 export type RenderOptions = {
   code: string;
@@ -25,10 +32,17 @@ export type RenderOptions = {
   scale?: number;
   /** Optional pixel area ceiling for automatic pixel ratio (ignored when `scale` is explicit). */
   maxPixelArea?: number;
-  /** Replaces expensive SVG blur filters with smooth multi-layer vector shadows for fast WASM rasterization. */
+  /** Retained for backwards compatibility; the direct compositor always renders fast real Gaussian shadows. */
   fastShadows?: boolean;
+  /** Periodically yields to the event loop during compositing so UI animations stay smooth. */
+  yieldToEventLoop?: boolean;
+  /** Optional cache namespace isolating glyph atlases across different rasterizers. */
+  atlasCacheKey?: string;
   fontsDir?: string;
-  rasterizeSvg: SvgRasterizer;
+  /** Fast raw-RGBA SVG rasterizer used for tiny glyph atlases and the 90×90 grain tile. */
+  rasterizeRawSvg?: RawSvgRasterizer;
+  /** Full-page SVG-to-PNG rasterizer fallback when `rasterizeRawSvg` is omitted. */
+  rasterizeSvg?: SvgRasterizer;
 };
 
 export type RenderSvgResult = {
@@ -40,6 +54,20 @@ export type RenderSvgResult = {
 
 export type RenderResult = { png: Buffer; svg: string; width: number; height: number };
 
+function resolvePixelRatio(
+  width: number,
+  height: number,
+  scale: number | undefined,
+  maxPixelArea: number | undefined,
+): number {
+  const autoRatio = getSnapshotPixelRatio(width, height);
+  const cappedAutoRatio =
+    maxPixelArea === undefined
+      ? autoRatio
+      : Math.max(1, Math.min(autoRatio, Math.sqrt(maxPixelArea / (width * height))));
+  return scale ?? cappedAutoRatio;
+}
+
 export async function renderSnapshotSvg({
   code,
   language,
@@ -49,62 +77,106 @@ export async function renderSnapshotSvg({
   grainStrength = defaultGrainStrength,
   scale,
   maxPixelArea,
-  fastShadows = false,
-  fontsDir,
   rasterizeSvg,
 }: RenderOptions): Promise<RenderSvgResult> {
-  const style = resolveThemeStyle(theme);
-  const themeDefinition = getThemeDefinition(theme);
-  const [{ tokens }, grainTileUri, fonts] = await Promise.all([
+  const paint = resolveThemePaint(theme);
+  const [{ tokens }, grainTileUri] = await Promise.all([
     renderCodeTokens(code, language, theme),
-    getGrainTile(rasterizeSvg),
-    loadCodeFonts(fontsDir),
+    grainStrength > 0 && rasterizeSvg ? getGrainTile(rasterizeSvg) : Promise.resolve(undefined),
   ]);
-  const lines = trimTrailingBlankLines(toCodeLines(tokens, style.codeForeground));
+  const lines = trimTrailingBlankLines(toCodeLines(tokens, paint.codeForeground));
   const layout = computeLayout({
     columns: maxColumns(lines),
     lines: lines.length,
     viewport,
     maxCardWidth,
   });
+  const clippedLines = clipLines(lines, layout.visibleColumns);
 
-  const rawSvg = await satori(
-    buildElementTree({
-      lines: clipLines(lines, layout.visibleColumns),
-      layout,
-      style,
-      grainStrength,
-      grainTileUri,
-    }) as unknown as ReactNode,
-    { width: layout.width, height: layout.height, fonts },
-  );
-  const svg = optimizeSatoriSvg(rawSvg, {
-    width: layout.width,
-    height: layout.height,
-    ...(fastShadows
-      ? {
-          fastShadows: {
-            color: themeDefinition.variables["--glass-dark"],
-            opacityScale: themeDefinition.colorScheme === "dark" ? 1 : 0.65,
-          },
-        }
-      : {}),
+  const svg = buildSnapshotSvg({
+    lines: clippedLines,
+    layout,
+    paint,
+    grainStrength,
+    grainTileUri,
   });
-
-  const autoRatio = getSnapshotPixelRatio(layout.width, layout.height);
-  const cappedAutoRatio =
-    maxPixelArea === undefined
-      ? autoRatio
-      : Math.max(1, Math.min(autoRatio, Math.sqrt(maxPixelArea / (layout.width * layout.height))));
-  const pixelRatio = scale ?? cappedAutoRatio;
+  const pixelRatio = resolvePixelRatio(layout.width, layout.height, scale, maxPixelArea);
 
   return { svg, width: layout.width, height: layout.height, pixelRatio };
 }
 
 export async function renderSnapshot(options: RenderOptions): Promise<RenderResult> {
-  const { svg, width, height, pixelRatio } = await renderSnapshotSvg(options);
-  const pngBytes = await options.rasterizeSvg(svg, pixelRatio);
-  const png = Buffer.isBuffer(pngBytes) ? pngBytes : Buffer.from(pngBytes);
+  const {
+    code,
+    language,
+    theme,
+    viewport,
+    maxCardWidth,
+    grainStrength = defaultGrainStrength,
+    scale,
+    maxPixelArea,
+    yieldToEventLoop = false,
+    atlasCacheKey = "default",
+    rasterizeRawSvg,
+    rasterizeSvg,
+  } = options;
 
-  return { png, svg, width, height };
+  if (!rasterizeRawSvg) {
+    if (!rasterizeSvg) {
+      throw new Error("renderSnapshot requires either `rasterizeRawSvg` or `rasterizeSvg`.");
+    }
+    const { svg, width, height, pixelRatio } = await renderSnapshotSvg(options);
+    const pngBytes = await rasterizeSvg(svg, pixelRatio);
+    const png = Buffer.isBuffer(pngBytes) ? pngBytes : Buffer.from(pngBytes);
+    return { png, svg, width, height };
+  }
+
+  const paint = resolveThemePaint(theme);
+  const [{ tokens }, grainPixels] = await Promise.all([
+    renderCodeTokens(code, language, theme),
+    grainStrength > 0 ? getGrainTilePixels(rasterizeRawSvg) : Promise.resolve(undefined),
+  ]);
+
+  const lines = trimTrailingBlankLines(toCodeLines(tokens, paint.codeForeground));
+  const layout = computeLayout({
+    columns: maxColumns(lines),
+    lines: lines.length,
+    viewport,
+    maxCardWidth,
+  });
+  const clippedLines = clipLines(lines, layout.visibleColumns);
+  const pixelRatio = resolvePixelRatio(layout.width, layout.height, scale, maxPixelArea);
+
+  const cardX = (layout.width - layout.cardWidth) * 0.5;
+  const codeLeftCss = cardX + cardBorderWidth + cardPadding + editorPadding;
+  const prepared = prepareCodeLines(clippedLines, codeLeftCss, pixelRatio);
+  const glyphBitmaps = await ensureGlyphAtlas(
+    prepared.uniqueEntries,
+    pixelRatio,
+    rasterizeRawSvg,
+    atlasCacheKey,
+  );
+
+  const { scanlines, outWidth, outHeight } = await compositeSnapshot({
+    layout,
+    paint,
+    scale: pixelRatio,
+    grainStrength,
+    grainPixels,
+    placedLines: prepared.lines,
+    glyphBitmaps,
+    yieldToEventLoop,
+  });
+
+  // Start async libuv PNG deflation first so SVG string assembly overlaps with C++ compression.
+  const pngPromise = encodeRgbScanlinesToPng(scanlines, outWidth, outHeight);
+  const svg = buildSnapshotSvg({
+    lines: clippedLines,
+    layout,
+    paint,
+    grainStrength,
+  });
+  const png = await pngPromise;
+
+  return { png, svg, width: layout.width, height: layout.height };
 }
