@@ -18,7 +18,6 @@ import type {
 import "./components/tool-island.ts";
 import type { ToolIslandActionEvent } from "./components/tool-island.ts";
 import { initialCode } from "./sample-code.ts";
-import { copyPageSnapshotToClipboard, downloadPageSnapshot } from "./snapshot-export.ts";
 import { applyTheme, getStoredTheme, storeTheme } from "./theme.ts";
 
 type DropdownName = "language" | "theme";
@@ -131,10 +130,12 @@ export class SourceCodeEditor extends LitElement {
       return;
     }
 
+    const { code, selectedLanguage, selectedTheme } = this;
     this.exportInProgress = true;
 
     try {
-      await downloadPageSnapshot(this.code, this.selectedLanguage.value, this.selectedTheme);
+      const { downloadPageSnapshot } = await import("./snapshot-export.ts");
+      await downloadPageSnapshot(code, selectedLanguage.value, selectedTheme);
     } catch (error: unknown) {
       console.error("Failed to export snapshot", error);
     } finally {
@@ -147,10 +148,22 @@ export class SourceCodeEditor extends LitElement {
       return;
     }
 
+    const { code, selectedLanguage, selectedTheme } = this;
     this.copyInProgress = true;
 
     try {
-      await copyPageSnapshotToClipboard(this.code, this.selectedLanguage.value, this.selectedTheme);
+      if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
+        throw new Error("Image clipboard writes are not supported in this browser.");
+      }
+
+      const png = import("./snapshot-export.ts").then(({ createPageSnapshotBlob }) =>
+        createPageSnapshotBlob(code, selectedLanguage.value, selectedTheme),
+      );
+      // Start the clipboard write while the click's user activation is available.
+      await Promise.all([
+        navigator.clipboard.write([new ClipboardItem({ "image/png": png })]),
+        png,
+      ]);
     } catch (error: unknown) {
       console.error("Failed to copy snapshot", error);
     } finally {

@@ -1,10 +1,13 @@
-import { html, render } from "lit";
 import "./style.css";
 
 const appElement = document.querySelector<HTMLDivElement>("#app")!;
-const { renderSnapshotFromHash } = await import("./snapshot-route.ts");
+const snapshotParams = new URLSearchParams(window.location.hash.replace(/^#\??/, ""));
+const encodedCode = snapshotParams.get("code");
 
-if (!(await renderSnapshotFromHash(appElement))) {
+if (encodedCode) {
+  const { renderSnapshot } = await import("./snapshot-route.ts");
+  await renderSnapshot(appElement, encodedCode, snapshotParams);
+} else {
   await import("./components/source-shot-app.ts");
-  render(html`<source-shot-app></source-shot-app>`, appElement);
+  appElement.appendChild(document.createElement("source-shot-app"));
 }

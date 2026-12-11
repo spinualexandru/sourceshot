@@ -1,32 +1,12 @@
-import { LitElement, css, html, unsafeCSS, type TemplateResult } from "lit";
+import { LitElement, css, html, unsafeCSS } from "lit";
 import { customElement, property, query } from "lit/decorators.js";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import codeCardStyles from "./code-card.css?inline";
-
-type CodeWindowOptions = {
-  codeHtml?: string;
-  snapshot?: boolean;
-};
 
 type CodeScrollPosition = {
   left: number;
   top: number;
 };
-
-export function renderCodeWindow({
-  codeHtml = "",
-  snapshot = false,
-}: CodeWindowOptions = {}): TemplateResult {
-  return html`
-    <div class=${`code__container${snapshot ? " code__container--snapshot" : ""}`}>
-      <div class=${`code__editor${snapshot ? " code__editor--snapshot" : ""}`}>
-        <div class=${`code__output${snapshot ? " code__output--snapshot" : ""}`} aria-hidden="true">
-          ${unsafeHTML(codeHtml)}
-        </div>
-      </div>
-    </div>
-  `;
-}
 
 @customElement("source-code-window")
 export class SourceCodeWindow extends LitElement {
