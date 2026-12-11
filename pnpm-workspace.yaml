@@ -28,6 +28,8 @@ overrides:
   "vite:peer": "*"
   # Satori and opentype pin an affected release: GHSA-px8p-9vwx-vf98.
   "fflate@>=0.7.0 <0.7.5": ^0.7.5
+  # VSCE 4.1.1 requires the affected minimatch 10.x line.
+  "@vscode/vsce@4.1.1>minimatch": 11.0.12
 minimumReleaseAgeExclude:
   - "@pierre/highlights@0.7.0"
 allowBuilds:
