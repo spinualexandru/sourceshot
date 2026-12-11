@@ -1,6 +1,6 @@
 {
   "name": "@sourceshot/core",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "description": "Framework-agnostic SourceShot primitives shared by the website and the CLI",
   "license": "MIT",

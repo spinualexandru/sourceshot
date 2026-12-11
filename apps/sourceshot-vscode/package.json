@@ -1,7 +1,7 @@
 {
   "name": "sourceshot",
   "displayName": "SourceShot",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Turn source code into clean, shareable PNG snapshots straight to your clipboard.",
   "categories": [
     "Other",

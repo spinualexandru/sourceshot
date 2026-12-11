@@ -1,6 +1,6 @@
 {
   "name": "@sourceshot/render",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "private": true,
   "description": "Headless SourceShot SVG and PNG snapshot renderer shared by the CLI and VS Code extension",
   "license": "MIT",
