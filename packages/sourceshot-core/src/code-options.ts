@@ -1,7 +1,6 @@
 /**
- * The languages SourceShot offers, sorted by label. Values are Highlights language names
- * (`toHighlightLanguage` checks this); they appear in shared `#lang=` links and CLI flags,
- * so never rename one.
+ * The languages SourceShot offers, sorted by label. Values are Highlights language names.
+ * They appear in shared `#lang=` links and CLI flags, so never rename one.
  */
 export const syntaxLanguageOptions = [
   { label: "Angular HTML", value: "angular-html", extension: "component.html" },

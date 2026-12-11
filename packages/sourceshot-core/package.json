@@ -8,6 +8,10 @@
     "dist"
   ],
   "type": "module",
+  "browser": {
+    "./src/highlights-node.ts": "./src/highlights-browser.ts",
+    "./dist/highlights-node.js": "./dist/highlights-browser.js"
+  },
   "exports": {
     ".": {
       "source": "./src/index.ts",
