@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { promisify } from "node:util";
+import { brotliDecompress } from "node:zlib";
 import { Resvg, initWasm } from "@resvg/resvg-wasm";
 import { warmupHighlighter } from "@sourceshot/core";
 import {
@@ -20,10 +22,13 @@ export type ExtensionRenderOptions = Omit<
 >;
 export type { RenderResult, RenderSvgResult };
 
+const decompress = promisify(brotliDecompress);
 let wasmReadyPromise: Promise<void> | undefined;
 
 function ensureWasmInitialized(wasmPath: string) {
-  wasmReadyPromise ??= readFile(wasmPath).then((bytes) => initWasm(bytes));
+  wasmReadyPromise ??= readFile(wasmPath)
+    .then((bytes) => decompress(bytes))
+    .then((wasm) => initWasm(wasm));
   return wasmReadyPromise;
 }
 
@@ -35,7 +40,7 @@ function ensureWasmInitialized(wasmPath: string) {
 const defaultWasmMaxPixelArea = 8_000_000;
 
 export function createSnapshotRenderer(assetsDir: string) {
-  const wasmPath = join(assetsDir, "resvg.wasm");
+  const wasmPath = join(assetsDir, "resvg.wasm.br");
   const fontsDir = join(assetsDir, "fonts");
 
   let fontBuffersPromise: Promise<readonly Uint8Array[]> | undefined;
