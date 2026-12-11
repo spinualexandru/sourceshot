@@ -1,17 +1,21 @@
-import { render } from "lit";
+import { html, render } from "lit";
+import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import {
   type AppTheme,
   type CodeLanguage,
+  defaultTheme,
   getSnapshotPadding,
   getSnapshotPixelRatio,
+  isAppTheme,
+  isCodeLanguage,
+  languageOptions,
   maxSnapshotWidth,
   minSnapshotHeight,
   minSnapshotWidth,
   renderCodeHtml,
 } from "@sourceshot/core";
-import { renderCodeWindow } from "./components/code-window.ts";
-import { downloadBlob } from "./blob-actions.ts";
-import { applyThemeProperties } from "./theme.ts";
+import { downloadBlob, openBlobImage } from "./blob-actions.ts";
+import { applyTheme, applyThemeProperties } from "./theme.ts";
 
 let htmlToImagePromise: Promise<typeof import("html-to-image")> | undefined;
 
@@ -28,11 +32,6 @@ function waitForLayout() {
   });
 }
 
-async function renderSnapshotCodeWindow(frame: HTMLElement, codeHtml: string) {
-  render(renderCodeWindow({ codeHtml, snapshot: true }), frame);
-  await Promise.resolve();
-}
-
 async function createSnapshotFrame(codeHtml: string, theme: AppTheme) {
   const initialWidth = Math.max(minSnapshotWidth, Math.min(window.innerWidth, maxSnapshotWidth));
   let snapshotPadding = getSnapshotPadding(initialWidth);
@@ -44,7 +43,18 @@ async function createSnapshotFrame(codeHtml: string, theme: AppTheme) {
   frame.style.setProperty("--snapshot-width", `${initialWidth}px`);
   frame.style.setProperty("--snapshot-height", `${initialWidth}px`);
   frame.style.setProperty("--snapshot-padding", `${snapshotPadding}px`);
-  await renderSnapshotCodeWindow(frame, codeHtml);
+  render(
+    html`
+      <div class="code__container code__container--snapshot">
+        <div class="code__editor code__editor--snapshot">
+          <div class="code__output code__output--snapshot" aria-hidden="true">
+            ${unsafeHTML(codeHtml)}
+          </div>
+        </div>
+      </div>
+    `,
+    frame,
+  );
   host.appendChild(frame);
 
   document.body.appendChild(host);
@@ -95,10 +105,11 @@ export async function createPageSnapshotBlob(
   try {
     const { toBlob } = await getHtmlToImage();
     const blob = await toBlob(frame, {
-      cacheBust: true,
       height,
       pixelRatio: getSnapshotPixelRatio(width, height),
       skipAutoScale: true,
+      // The snapshot uses system fonts. The wordmark font is outside the frame.
+      skipFonts: true,
       width,
     });
 
@@ -106,30 +117,26 @@ export async function createPageSnapshotBlob(
       throw new Error("Snapshot export did not produce an image.");
     }
 
-    return { blob, height, width };
+    return blob;
   } finally {
     host.remove();
   }
 }
 
 export async function downloadPageSnapshot(code: string, language: CodeLanguage, theme: AppTheme) {
-  const { blob } = await createPageSnapshotBlob(code, language, theme);
+  const blob = await createPageSnapshotBlob(code, language, theme);
   downloadBlob(blob, "snapshot-page.png");
+  return blob;
 }
 
-export async function copyPageSnapshotToClipboard(
+export async function openPageSnapshot(
   code: string,
-  language: CodeLanguage,
-  theme: AppTheme,
+  requestedLanguage: string | null,
+  requestedTheme: string | null,
 ) {
-  if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
-    throw new Error("Image clipboard writes are not supported in this browser.");
-  }
-
-  const { blob } = await createPageSnapshotBlob(code, language, theme);
-  await navigator.clipboard.write([
-    new ClipboardItem({
-      [blob.type]: blob,
-    }),
-  ]);
+  const language = isCodeLanguage(requestedLanguage) ? requestedLanguage : languageOptions[0].value;
+  const theme = isAppTheme(requestedTheme) ? requestedTheme : defaultTheme;
+  applyTheme(theme);
+  const blob = await downloadPageSnapshot(code, language, theme);
+  openBlobImage(blob);
 }

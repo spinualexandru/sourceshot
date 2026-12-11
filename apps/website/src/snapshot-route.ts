@@ -1,22 +1,3 @@
-import { html, render } from "lit";
-import { downloadBlob, openBlobImage } from "./blob-actions.ts";
-import {
-  type AppTheme,
-  type CodeLanguage,
-  defaultTheme,
-  isAppTheme,
-  isCodeLanguage,
-  languageOptions,
-} from "@sourceshot/core";
-import { createPageSnapshotBlob } from "./snapshot-export.ts";
-import { applyTheme } from "./theme.ts";
-
-type SnapshotRequest = {
-  code: string;
-  language: CodeLanguage;
-  theme: AppTheme;
-};
-
 function decodeBase64Code(encodedCode: string) {
   const normalizedCode = encodedCode
     .trim()
@@ -30,71 +11,33 @@ function decodeBase64Code(encodedCode: string) {
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 
-function getHashParams(hash: string) {
-  const hashValue = hash.startsWith("#") ? hash.slice(1) : hash;
-  return new URLSearchParams(hashValue.startsWith("?") ? hashValue.slice(1) : hashValue);
-}
-
-function getSnapshotRequestFromHash(hash: string): SnapshotRequest | undefined {
-  const params = getHashParams(hash);
-  const encodedCode = params.get("code");
-
-  if (!encodedCode) {
-    return undefined;
-  }
-
-  const requestedLanguage = params.get("language") ?? params.get("lang");
-  const requestedTheme = params.get("theme");
-
-  return {
-    code: decodeBase64Code(encodedCode),
-    language: isCodeLanguage(requestedLanguage) ? requestedLanguage : languageOptions[0].value,
-    theme: isAppTheme(requestedTheme) ? requestedTheme : defaultTheme,
-  };
-}
-
-export async function renderSnapshotFromHash(element: HTMLElement) {
-  let snapshotRequest: SnapshotRequest | undefined;
-
-  try {
-    snapshotRequest = getSnapshotRequestFromHash(window.location.hash);
-  } catch (error: unknown) {
-    if (!getHashParams(window.location.hash).has("code")) {
-      return false;
-    }
-
-    console.error("Failed to decode snapshot hash", error);
-    document.body.classList.add("is-snapshot-route");
-    render(
-      html`<div class="snapshot-route-status" role="alert">Could not decode snapshot code.</div>`,
-      element,
-    );
-    return true;
-  }
-
-  if (!snapshotRequest) {
-    return false;
-  }
-
+export async function renderSnapshot(
+  element: HTMLElement,
+  encodedCode: string,
+  params: URLSearchParams,
+) {
   document.body.classList.add("is-snapshot-route");
-  applyTheme(snapshotRequest.theme);
-  render(html`<div class="snapshot-route-status">Rendering snapshot...</div>`, element);
+  const status = document.createElement("div");
+  status.className = "snapshot-route-status";
+  element.appendChild(status);
 
+  let code: string;
   try {
-    const { blob } = await createPageSnapshotBlob(
-      snapshotRequest.code,
-      snapshotRequest.language,
-      snapshotRequest.theme,
-    );
-    downloadBlob(blob, "snapshot-page.png");
-    openBlobImage(blob);
+    code = decodeBase64Code(encodedCode);
+  } catch (error: unknown) {
+    console.error("Failed to decode snapshot hash", error);
+    status.setAttribute("role", "alert");
+    status.textContent = "Could not decode snapshot code.";
+    return;
+  }
+
+  status.textContent = "Rendering snapshot...";
+  try {
+    const { openPageSnapshot } = await import("./snapshot-export.ts");
+    await openPageSnapshot(code, params.get("language") ?? params.get("lang"), params.get("theme"));
   } catch (error: unknown) {
     console.error("Failed to render snapshot from hash", error);
-    render(
-      html`<div class="snapshot-route-status" role="alert">Could not render snapshot.</div>`,
-      element,
-    );
+    status.setAttribute("role", "alert");
+    status.textContent = "Could not render snapshot.";
   }
-
-  return true;
 }
