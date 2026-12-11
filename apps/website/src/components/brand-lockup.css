@@ -1,0 +1,9 @@
+/* Wordmark subset from https://fonts.googleapis.com/css2?family=Instrument+Serif&text=SourceShot.
+   The deployed license is in public/fonts/instrument-serif-ofl.txt. */
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../assets/instrument-serif-wordmark.woff2") format("woff2");
+}
