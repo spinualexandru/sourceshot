@@ -1,8 +1,9 @@
-import { copyFile, cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { performance } from "node:perf_hooks";
+import { brotliCompressSync, constants } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { themeOptions } from "@sourceshot/core";
 import { createSnapshotRenderer } from "./renderer.ts";
@@ -24,7 +25,11 @@ describe("createSnapshotRenderer (WASM)", () => {
     tempAssetsDir = await mkdtemp(join(tmpdir(), "sourceshot-vscode-test-"));
     const wasmSrc = require.resolve("@resvg/resvg-wasm/index_bg.wasm");
     const renderPkg = require.resolve("@sourceshot/render/package.json");
-    await copyFile(wasmSrc, join(tempAssetsDir, "resvg.wasm"));
+    const wasm = await readFile(wasmSrc);
+    const compressedWasm = brotliCompressSync(wasm, {
+      params: { [constants.BROTLI_PARAM_QUALITY]: 4 },
+    });
+    await writeFile(join(tempAssetsDir, "resvg.wasm.br"), compressedWasm);
     await cp(join(dirname(renderPkg), "assets", "fonts"), join(tempAssetsDir, "fonts"), {
       recursive: true,
     });
