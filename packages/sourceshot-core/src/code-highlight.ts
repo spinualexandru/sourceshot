@@ -1,5 +1,6 @@
-import type { Lang, Theme } from "@pierre/highlights";
-import { type CodeLanguage, type SyntaxLanguage } from "./code-options.ts";
+import type { Theme } from "@pierre/highlights";
+import type { CodeLanguage } from "./code-options.ts";
+import { getHighlights } from "./highlights-node.ts";
 import { resolveCodeLanguage } from "./language-detection.ts";
 import {
   type AppTheme,
@@ -100,29 +101,14 @@ function toHighlightTheme({ appearance, syntax }: ThemeDefinition): Theme {
   return highlightTheme;
 }
 
-/** SourceShot's language values are all Highlights language names. */
-function toHighlightLanguage(language: SyntaxLanguage): Lang {
-  return language;
-}
-
-/** Highlights instantiates its WebAssembly on import, so the website loads it on first use. */
-let highlightsPromise: Promise<typeof import("@pierre/highlights")> | undefined;
-
-function getHighlights() {
-  highlightsPromise ??= import("@pierre/highlights");
-  return highlightsPromise;
-}
-
 /** Resolves the language and theme both renderers share, so their colours can never drift. */
 async function prepareHighlight(code: string, language: CodeLanguage, theme: AppTheme) {
   // An empty editor still renders one line, keeping the card and caret the same height.
   const source = code || " ";
-  const highlights = await getHighlights();
+  const lang = resolveCodeLanguage(source, language);
+  const highlights = await getHighlights(lang, source);
   const themeDefinition = getTheme(theme);
-  const options = {
-    lang: toHighlightLanguage(resolveCodeLanguage(source, language)),
-    theme: toHighlightTheme(themeDefinition),
-  };
+  const options = { lang, theme: toHighlightTheme(themeDefinition) };
 
   return { highlights, options, source, syntax: themeDefinition.syntax };
 }
