@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "ready": "vp run @sourceshot/core#build && vp check && vp run -r check && vp run -r build",
+    "ready": "vp run @sourceshot/core#build && vp run @sourceshot/render#build && vp check && vp run -r check && vp run -r build",
     "build": "vp run -r build",
     "build:cli": "vp run sourceshot-cli#build",
     "build:vscode": "vp run sourceshot#build",
