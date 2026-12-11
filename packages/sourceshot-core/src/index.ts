@@ -30,6 +30,7 @@ export {
   type TokensResult,
   renderCodeHtml,
   renderCodeTokens,
+  warmupHighlighter,
 } from "./code-highlight.ts";
 
 export {
