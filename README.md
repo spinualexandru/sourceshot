@@ -60,18 +60,18 @@ cat sample.ts | node apps/sourceshot-cli/dist/index.js -t mono-dark -o shot.png
 node apps/sourceshot-cli/dist/index.js sample.ts --stdout | wl-copy
 ```
 
-| Option                   | Description                                                                      |
-| ------------------------ | -------------------------------------------------------------------------------- |
-| `-o, --output <path>`    | Output path. Defaults to `<file>.png`, or `snapshot.png` for stdin.              |
-| `--stdout`               | Write PNG bytes to stdout; all messages go to stderr.                            |
-| `--copy`                 | Also copy the image to the system clipboard.                                     |
-| `-t, --theme <theme>`    | `mono`, `mono-dark`, `peach`, `ocean`. Defaults to `mono`.                       |
-| `-l, --lang <language>`  | Overrides detection. Defaults to `auto`.                                         |
-| `-s, --scale <number>`   | Pixel ratio. Defaults to the same automatic 1–2 ramp the web app uses.           |
-| `--viewport <px>`        | Simulated viewport width, which drives padding and clamping. Defaults to `1280`. |
-| `--max-width <px\|none>` | Card width ceiling. Defaults to `none`; pass `1126` to match the website.        |
-| `--grain <0..1>`         | Film grain strength.                                                             |
-| `--debug-svg <path>`     | Also write the intermediate SVG.                                                 |
+| Option                   | Description                                                                                                                         |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `-o, --output <path>`    | Output path. Defaults to `<file>.png`, or `snapshot.png` for stdin.                                                                 |
+| `--stdout`               | Write PNG bytes to stdout; all messages go to stderr.                                                                               |
+| `--copy`                 | Also copy the image to the system clipboard.                                                                                        |
+| `-t, --theme <theme>`    | `mono`, `mono-dark`, `peach`, `ocean`, `midnight`, `forest`, `ember`, `sunset`, `lavender`, `catppuccin-mocha`. Defaults to `mono`. |
+| `-l, --lang <language>`  | Overrides detection. Defaults to `auto`.                                                                                            |
+| `-s, --scale <number>`   | Pixel ratio. Defaults to the same automatic 1–2 ramp the web app uses.                                                              |
+| `--viewport <px>`        | Simulated viewport width, which drives padding and clamping. Defaults to `1280`.                                                    |
+| `--max-width <px\|none>` | Card width ceiling. Defaults to `none`; pass `1126` to match the website.                                                           |
+| `--grain <0..1>`         | Film grain strength.                                                                                                                |
+| `--debug-svg <path>`     | Also write the intermediate SVG.                                                                                                    |
 
 Language is inferred from the file extension or a well-known filename (`Dockerfile`, `Makefile`,
 `Gemfile`, `CMakeLists.txt`) first, then from the content.
@@ -142,6 +142,8 @@ pnpm ready
 ```
 
 ## License
+
+The Catppuccin Mocha theme uses the [Catppuccin](https://github.com/catppuccin/catppuccin) palette (MIT).
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 

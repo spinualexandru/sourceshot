@@ -137,6 +137,156 @@ const oceanVariables = {
   "--code-container-overlay-opacity": "0.58",
 } as const satisfies ThemeCssVariables;
 
+/**
+ * Fills in the variables that follow from a handful of colours. `glows` are the four backdrop
+ * colours; the card's glass treatment only differs between light and dark themes.
+ */
+function createThemeVariables({
+  accent,
+  appearance,
+  bg,
+  border,
+  card,
+  glass,
+  glassDark,
+  glassLight,
+  glows: [warm, rose, violet, light],
+  text,
+  textStrong,
+}: {
+  accent: string;
+  appearance: "light" | "dark";
+  bg: string;
+  border: string;
+  card: string;
+  glass: string;
+  glassDark: string;
+  glassLight: string;
+  glows: readonly [warm: string, rose: string, violet: string, light: string];
+  text: string;
+  textStrong: string;
+}): ThemeCssVariables {
+  const rgba = (hex: string, alpha: number) => {
+    const [r, g, b] = [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16));
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  };
+  const base = appearance === "dark" ? monoDarkVariables : peachVariables;
+
+  return {
+    ...base,
+    "--text": text,
+    "--text-h": textStrong,
+    "--bg": bg,
+    "--bg-glow-warm": warm,
+    "--bg-glow-rose": rose,
+    "--bg-glow-violet": violet,
+    "--bg-glow-light": light,
+    "--border": border,
+    "--code-bg": card,
+    "--accent": accent,
+    "--accent-bg": rgba(accent, 0.1),
+    "--accent-border": rgba(accent, 0.46),
+    "--social-bg": rgba(bg, 0.6),
+    "--shadow": `${rgba(glassDark, appearance === "dark" ? 0.52 : 0.18)} 0 16px 34px -8px, ${rgba(glassDark, appearance === "dark" ? 0.34 : 0.1)} 0 6px 12px -4px`,
+    "--brand-title": textStrong,
+    "--glass": glass,
+    "--glass-light": glassLight,
+    "--glass-dark": glassDark,
+    "--glass-saturation": "160%",
+    "--code-container-border": card,
+    "--code-container-bg": card,
+    // Coloured backdrops show through the glass more than the mono ones, so dark cards are denser.
+    ...(appearance === "dark"
+      ? { "--code-container-fill-start": "88%", "--code-container-fill-mid": "62%" }
+      : {}),
+  };
+}
+
+const midnightVariables = createThemeVariables({
+  appearance: "dark",
+  text: "#c3cbec",
+  textStrong: "#eef1ff",
+  bg: "#111634",
+  glows: ["#5b6cf0", "#3a2a82", "#070a1c", "#2f55b8"],
+  border: "#313a6b",
+  card: "#0f1330",
+  accent: "#8fa6ff",
+  glass: "#252d5e",
+  glassLight: "#c9d4ff",
+  glassDark: "#02030c",
+});
+
+const emberVariables = createThemeVariables({
+  appearance: "dark",
+  text: "#ead3c6",
+  textStrong: "#fff6f0",
+  bg: "#1f1311",
+  glows: ["#ff7a2f", "#a3231f", "#0c0605", "#5c2a18"],
+  border: "#54312a",
+  card: "#170d0b",
+  accent: "#ff8a4c",
+  glass: "#3a201b",
+  glassLight: "#ffdcc4",
+  glassDark: "#060201",
+});
+
+const forestVariables = createThemeVariables({
+  appearance: "dark",
+  text: "#cdddc8",
+  textStrong: "#f3fbef",
+  bg: "#17261c",
+  glows: ["#a7c957", "#2f6b45", "#08100b", "#4f7a4a"],
+  border: "#36523d",
+  card: "#101b14",
+  accent: "#a7d676",
+  glass: "#27402e",
+  glassLight: "#e2f5d5",
+  glassDark: "#030805",
+});
+
+const sunsetVariables = createThemeVariables({
+  appearance: "dark",
+  text: "#f6d9d5",
+  textStrong: "#fff8f4",
+  bg: "#7a2a5c",
+  glows: ["#ffb347", "#f4556a", "#3b1760", "#ff8a5c"],
+  border: "#8d4a75",
+  card: "#24102a",
+  accent: "#ffb36b",
+  glass: "#5a2350",
+  glassLight: "#ffe0cc",
+  glassDark: "#14041c",
+});
+
+const lavenderVariables = createThemeVariables({
+  appearance: "light",
+  text: "#584a7c",
+  textStrong: "#2c2150",
+  bg: "#e9e3fb",
+  glows: ["#d7c2ff", "#a78bfa", "#7c6bd6", "#fbf9ff"],
+  border: "#cbbdf0",
+  card: "#f7f4ff",
+  accent: "#6d4fd1",
+  glass: "#d9cdf8",
+  glassLight: "#fdfcff",
+  glassDark: "#35266b",
+});
+
+// Catppuccin Mocha, from the palette at https://github.com/catppuccin/palette (MIT).
+const catppuccinMochaVariables = createThemeVariables({
+  appearance: "dark",
+  text: "#bac2de",
+  textStrong: "#cdd6f4",
+  bg: "#1e1e2e",
+  glows: ["#cba6f7", "#45475a", "#11111b", "#89b4fa"],
+  border: "#45475a",
+  card: "#1e1e2e",
+  accent: "#cba6f7",
+  glass: "#313244",
+  glassLight: "#cdd6f4",
+  glassDark: "#11111b",
+});
+
 /** SourceShot's own token categories. `code-highlight.ts` maps the highlighter's scopes onto them. */
 export type CodeTokenType =
   | "text"
@@ -312,6 +462,108 @@ export const themeOptions = [
       functionName: "#3155a0",
       string: "#176983",
       literal: "#80518f",
+    }),
+  },
+  {
+    value: "midnight",
+    label: "Midnight",
+    appearance: "dark",
+    variables: midnightVariables,
+    syntax: createSyntaxPalette({
+      name: "sourceshot-midnight",
+      background: midnightVariables["--code-bg"],
+      foreground: "#e6eaff",
+      comment: "#a5aed8",
+      keyword: "#c79bff",
+      typeName: "#7fd6ff",
+      functionName: "#8fb0ff",
+      string: "#9fe3b0",
+      literal: "#ffc58a",
+    }),
+  },
+  {
+    value: "forest",
+    label: "Forest",
+    appearance: "dark",
+    variables: forestVariables,
+    syntax: createSyntaxPalette({
+      name: "sourceshot-forest",
+      background: forestVariables["--code-bg"],
+      foreground: "#e8f2e3",
+      comment: "#a7bda3",
+      keyword: "#e6a66b",
+      typeName: "#8fd6b4",
+      functionName: "#b5dd7a",
+      string: "#e8d48a",
+      literal: "#d7a9e3",
+    }),
+  },
+  {
+    value: "ember",
+    label: "Ember",
+    appearance: "dark",
+    variables: emberVariables,
+    syntax: createSyntaxPalette({
+      name: "sourceshot-ember",
+      background: emberVariables["--code-bg"],
+      foreground: "#f8e9e0",
+      comment: "#c2a89c",
+      keyword: "#ff7b6b",
+      typeName: "#ffc15e",
+      functionName: "#ff9e5e",
+      string: "#d8d27a",
+      literal: "#f6a5c0",
+    }),
+  },
+  {
+    value: "sunset",
+    label: "Sunset",
+    appearance: "dark",
+    variables: sunsetVariables,
+    syntax: createSyntaxPalette({
+      name: "sourceshot-sunset",
+      background: sunsetVariables["--code-bg"],
+      foreground: "#fdeee9",
+      comment: "#d0b4c6",
+      keyword: "#ff8fa3",
+      typeName: "#ffc971",
+      functionName: "#ffab76",
+      string: "#b8e6a0",
+      literal: "#d3b0ff",
+    }),
+  },
+  {
+    value: "lavender",
+    label: "Lavender",
+    appearance: "light",
+    variables: lavenderVariables,
+    syntax: createSyntaxPalette({
+      name: "sourceshot-lavender",
+      background: lavenderVariables["--code-bg"],
+      foreground: "#2f2454",
+      comment: "#736894",
+      keyword: "#7a3fc4",
+      typeName: "#1f6a94",
+      functionName: "#4b4fc0",
+      string: "#2a7456",
+      literal: "#a8456f",
+    }),
+  },
+  {
+    value: "catppuccin-mocha",
+    label: "Catppuccin Mocha",
+    appearance: "dark",
+    variables: catppuccinMochaVariables,
+    syntax: createSyntaxPalette({
+      name: "sourceshot-catppuccin-mocha",
+      background: catppuccinMochaVariables["--code-bg"],
+      foreground: "#cdd6f4",
+      comment: "#9399b2",
+      keyword: "#cba6f7",
+      typeName: "#f9e2af",
+      functionName: "#89b4fa",
+      string: "#a6e3a1",
+      literal: "#fab387",
     }),
   },
 ] as const satisfies readonly ThemeDefinition[];

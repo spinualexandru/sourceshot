@@ -6,7 +6,18 @@ const themes = themeOptions.map((option) => option.value);
 
 describe("resolveThemeStyle", () => {
   it("covers every theme the app offers", () => {
-    expect(themes).toEqual(["mono", "mono-dark", "peach", "ocean"]);
+    expect(themes).toEqual([
+      "mono",
+      "mono-dark",
+      "peach",
+      "ocean",
+      "midnight",
+      "forest",
+      "ember",
+      "sunset",
+      "lavender",
+      "catppuccin-mocha",
+    ]);
   });
 
   it.each(themes)("resolves %s to literal CSS satori understands", (theme) => {

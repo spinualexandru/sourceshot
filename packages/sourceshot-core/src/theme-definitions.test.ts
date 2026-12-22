@@ -15,6 +15,12 @@ describe("theme registry", () => {
       "mono-dark",
       "peach",
       "ocean",
+      "midnight",
+      "forest",
+      "ember",
+      "sunset",
+      "lavender",
+      "catppuccin-mocha",
     ]);
   });
 
@@ -41,6 +47,12 @@ describe("theme registry", () => {
       "#222323",
       "#fff8f5",
       "#e8f6f7",
+      "#0f1330",
+      "#101b14",
+      "#170d0b",
+      "#24102a",
+      "#f7f4ff",
+      "#1e1e2e",
     ]);
   });
 
