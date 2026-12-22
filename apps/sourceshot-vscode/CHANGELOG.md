@@ -2,6 +2,26 @@
 
 All notable changes to the **SourceShot** VS Code extension are documented in this file.
 
+## [0.2.0] - 2026-12-22
+
+### Added
+
+- Six new themes: `midnight`, `forest`, `ember`, `sunset`, `lavender`, and `catppuccin-mocha`.
+
+### Changed
+
+- The code card now looks like liquid glass, with a rim that bends the background behind it and catches the light.
+- Backgrounds are softer and more blurred, so they distract less from the code.
+- Syntax colors are retuned for each theme, so code fits its background and stays readable.
+- Images are now drawn entirely by SourceShot's own renderer, and Satori is no longer used.
+
+## [0.1.1] - 2026-12-11
+
+### Changed
+
+- Faster captures, with a renderer that keeps the editor responsive while it works.
+- The bundled WebAssembly is compressed to make the download smaller.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added
