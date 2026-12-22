@@ -4,11 +4,9 @@ Tiny web app for turning source code into clean, shareable image snapshots.
 
 Live site: https://spinualexandru.github.io/sourceshot
 
-<img width="1755" height="1350" alt="image" src="https://github.com/user-attachments/assets/944c1037-4b7e-46b3-b05e-49aa1f20cbc1" />
+<img width="1755" height="1350" alt="The SourceShot editor, half in the Mono theme and half in Mono Dark" src="https://github.com/user-attachments/assets/944c1037-4b7e-46b3-b05e-49aa1f20cbc1" />
 
-
-<img width="1773" height="1629" alt="image" src="https://github.com/user-attachments/assets/5cbb8dfa-1b7c-4ff2-8203-a8ac3c151df2" />
-
+<img width="1773" height="1629" alt="A TypeScript snapshot across the Midnight, Catppuccin Mocha, Sunset and Ember themes" src="https://github.com/user-attachments/assets/5cbb8dfa-1b7c-4ff2-8203-a8ac3c151df2" />
 
 ## Features
 

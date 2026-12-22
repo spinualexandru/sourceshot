@@ -377,16 +377,18 @@ export class ToolDropdown extends LitElement {
       rotate: 45deg;
     }
 
+    /* Icon only, like the rest of the toolbar. The label stays in place for screen readers. */
     @media (max-width: 560px) {
       .tool-island__button {
-        flex: 1 1 0;
         min-width: 0;
-        width: 100%;
-        padding: 0 14px;
+        padding: 0 18px;
       }
 
-      .tool-island__select {
-        min-width: 0;
+      .tool-island__button .tool-island__label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
       }
 
       /* Right-aligned like on desktop: centring it on the rightmost tool pushed it off-screen. */

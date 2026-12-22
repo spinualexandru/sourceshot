@@ -101,23 +101,19 @@ export class ToolIsland extends LitElement {
       flex: 0 1 auto;
     }
 
+    /* Icons only. The labels stay in place for screen readers. */
     @media (max-width: 560px) {
-      :host {
-        width: calc(100% - 28px);
-        justify-content: center;
-        flex-wrap: wrap;
-        border-radius: 28px;
-      }
-
       .tool-island__button {
-        flex: 1 1 0;
+        width: 56px;
         min-width: 0;
-        padding: 0 14px;
+        padding: 0;
       }
 
-      tool-dropdown {
-        flex: 1 1 96px;
-        min-width: 0;
+      .tool-island__button-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
       }
     }
   `;
