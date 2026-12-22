@@ -15,14 +15,14 @@ Powered by [SourceShot](https://spinualexandru.github.io/sourceshot) and [Highli
 - **Instant clipboard capture** across Windows, macOS, Linux (Wayland `wl-copy` / X11 `xclip`), and WSL
 - **Camera flash feedback** — brief, non-intrusive full-viewport camera flash directly in the editor (no preview tabs or intermediary screens)
 - **Smart selection handling** — automatically strips common leading indentation when capturing selected blocks (configurable)
-- **Four built-in themes** — `auto` (tracks VS Code light/dark mode), `mono`, `mono-dark`, `peach`, and `ocean`
+- **Ten built-in themes** — `mono`, `mono-dark`, `peach`, `ocean`, `midnight`, `forest`, `ember`, `sunset`, `lavender`, `catppuccin-mocha`, plus `auto` (tracks VS Code light/dark mode)
 - **80+ languages** — resolves VS Code language IDs, file extensions, well-known filenames (`Dockerfile`, `Makefile`, `CMakeLists.txt`), and content-based detection
 
 ## Extension Settings
 
 | Setting                      | Default   | Description                                                                         |
 | ---------------------------- | --------- | ----------------------------------------------------------------------------------- |
-| `sourceshot.theme`           | `"auto"`  | Snapshot color theme (`auto`, `mono`, `mono-dark`, `peach`, `ocean`).               |
+| `sourceshot.theme`           | `"auto"`  | Snapshot color theme (`auto` or any theme ID above).                                |
 | `sourceshot.shutterEffect`   | `"flash"` | Visual camera flash (`flash`, `none`).                                              |
 | `sourceshot.dedentSelection` | `true`    | Strip common leading indentation when screenshotting selected code.                 |
 | `sourceshot.scale`           | `null`    | Pixel ratio multiplier (`0.5`–`4`), or `null` for SourceShot's automatic 1–2× ramp. |

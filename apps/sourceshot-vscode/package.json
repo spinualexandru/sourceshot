@@ -109,14 +109,26 @@
             "mono",
             "mono-dark",
             "peach",
-            "ocean"
+            "ocean",
+            "midnight",
+            "forest",
+            "ember",
+            "sunset",
+            "lavender",
+            "catppuccin-mocha"
           ],
           "enumDescriptions": [
             "Match VS Code's active color theme (Mono Dark for dark themes, Mono for light themes).",
             "Mono light theme.",
             "Mono Dark theme.",
             "Peach light theme.",
-            "Ocean light theme."
+            "Ocean light theme.",
+            "Midnight dark theme.",
+            "Forest dark theme.",
+            "Ember dark theme.",
+            "Sunset dark theme.",
+            "Lavender light theme.",
+            "Catppuccin Mocha dark theme."
           ],
           "default": "auto",
           "description": "Color theme used for rendered SourceShot snapshots."

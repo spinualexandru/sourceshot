@@ -153,7 +153,9 @@ export class ToolDropdown extends LitElement {
       box-sizing: border-box;
       overflow: hidden;
       border-radius: 24px;
-      background-color: color-mix(in srgb, var(--glass) 22%, transparent);
+      /* Mostly opaque: inside the theme switcher's own backdrop-filter this one cannot blur
+         the page, so the tint alone keeps the options readable. */
+      background-color: color-mix(in srgb, var(--glass) 90%, transparent);
       backdrop-filter: blur(34px) saturate(var(--glass-saturation));
       -webkit-backdrop-filter: blur(34px) saturate(var(--glass-saturation));
       box-shadow:
@@ -361,7 +363,7 @@ export class ToolDropdown extends LitElement {
     .tool-island__option:hover,
     .tool-island__option[aria-selected="true"] {
       color: var(--accent);
-      background-color: color-mix(in srgb, var(--glass) 42%, transparent);
+      background-color: color-mix(in srgb, var(--accent) 16%, transparent);
     }
 
     .tool-island__option[aria-selected="true"]::after {
