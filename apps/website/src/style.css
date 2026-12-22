@@ -50,37 +50,14 @@ body.is-snapshot-route {
   min-height: 100svh;
 }
 
-/* The page and the exported snapshot frame share one backdrop: glows, gradient and grain. */
+/*
+ * The page and the exported snapshot frame share one backdrop: folds of colour and grain.
+ * --backdrop comes from core's backdrop.ts with the rest of the palette, and the glass card
+ * paints it again to refract it.
+ */
 body,
 .snapshot-frame {
-  background:
-    radial-gradient(
-      circle at 10% 82%,
-      color-mix(in srgb, var(--bg-glow-light) 74%, transparent) 0 16%,
-      transparent 42%
-    ),
-    radial-gradient(
-      circle at 78% 22%,
-      color-mix(in srgb, var(--bg-glow-rose) 76%, transparent) 0 20%,
-      transparent 52%
-    ),
-    radial-gradient(
-      circle at 50% 48%,
-      color-mix(in srgb, var(--bg-glow-violet) 62%, transparent) 0 18%,
-      transparent 46%
-    ),
-    radial-gradient(
-      circle at 16% 18%,
-      color-mix(in srgb, var(--bg-glow-warm) 72%, transparent) 0 22%,
-      transparent 50%
-    ),
-    linear-gradient(
-      135deg,
-      var(--bg-glow-light),
-      var(--bg) 38%,
-      var(--bg-glow-rose) 72%,
-      var(--bg-glow-warm)
-    );
+  background: var(--backdrop);
 }
 
 body::before,

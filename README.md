@@ -83,15 +83,12 @@ carry image data and are deliberately not used.
 
 ### How the CLI output differs from the web app
 
-The CLI renders through satori and resvg rather than a browser, so a few effects the web
-export relies on have no equivalent:
+The CLI composites the same glass and backdrop directly instead of using a browser, with resvg
+drawing the glyphs and grain. A few differences remain:
 
 | Difference                   | Effect                                                                   |
 | ---------------------------- | ------------------------------------------------------------------------ |
-| No `backdrop-filter`         | The card glass is a precomputed tint rather than a live blur.            |
-| Trimmed `box-shadow` stack   | Four of the ten layers survive; slightly less edge depth.                |
 | No `mix-blend-mode` in resvg | Film grain is composited with straight alpha instead of `overlay`.       |
-| SVG radial gradients         | Background glows are slightly elliptical in a non-square frame.          |
 | Bundled JetBrains Mono       | The web app uses whatever `ui-monospace` resolves to on the viewer's OS. |
 
 The images are visibly the same design, but they are not pixel-identical.
@@ -127,7 +124,7 @@ SourceShot is a pnpm monorepo:
 - `apps/sourceshot-vscode` contains the VS Code extension (Marketplace & VSIX).
 - `packages/sourceshot-core` holds the themes, language detection, syntax highlighting and
   snapshot geometry shared across all apps.
-- `packages/sourceshot-render` holds the headless satori snapshot renderer, language inference,
+- `packages/sourceshot-render` holds the headless snapshot renderer, language inference,
   and bundled JetBrains Mono fonts shared by the CLI and VS Code extension.
 
 ```bash

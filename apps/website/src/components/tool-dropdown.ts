@@ -1,6 +1,7 @@
 import { Search, X, createElement, type IconNode } from "lucide";
 import { LitElement, css, html, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import "./glass-rim.ts";
 
 /** Any `{ label, value }` list, such as `languageOptions` or `themeOptions`, as-is. */
 export type ToolDropdownOption = {
@@ -54,21 +55,8 @@ export class ToolDropdown extends LitElement {
       letter-spacing: 0;
       white-space: nowrap;
       cursor: pointer;
-      box-shadow:
-        inset 0 0 0 1px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 12%), transparent),
-        inset 2px 1px 0 -1px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 88%), transparent),
-        inset -1.5px -1px 0 -1px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 72%), transparent),
-        inset -2px -6px 1px -5px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 56%), transparent),
-        inset -1px 2px 3px -1px
-          color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 18%), transparent),
-        inset 0 -4px 1px -2px
-          color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 10%), transparent),
-        0 3px 6px 0
-          color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 8%), transparent);
+      box-shadow: 0 3px 6px 0
+        color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 8%), transparent);
       transition:
         background-color 180ms ease,
         box-shadow 180ms ease,
@@ -153,22 +141,13 @@ export class ToolDropdown extends LitElement {
       box-sizing: border-box;
       overflow: hidden;
       border-radius: 24px;
-      /* Mostly opaque: inside the theme switcher's own backdrop-filter this one cannot blur
-         the page, so the tint alone keeps the options readable. */
+      /* Mostly opaque: inside the toolbar's own backdrop-filter this one cannot blur the page,
+         so the tint alone keeps the options readable. */
       background-color: color-mix(in srgb, var(--glass) 90%, transparent);
       backdrop-filter: blur(34px) saturate(var(--glass-saturation));
       -webkit-backdrop-filter: blur(34px) saturate(var(--glass-saturation));
-      box-shadow:
-        inset 0 0 0 1px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 16%), transparent),
-        inset 1.5px 2px 0 -1px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 70%), transparent),
-        inset -2px -6px 1px -5px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 46%), transparent),
-        inset -1px 2px 3px -1px
-          color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 16%), transparent),
-        0 18px 38px
-          color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 16%), transparent);
+      box-shadow: 0 18px 38px 0
+        color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 16%), transparent);
       opacity: 0;
       /* Hidden, not just transparent, so a closed menu's options leave the tab order. */
       visibility: hidden;
@@ -191,7 +170,13 @@ export class ToolDropdown extends LitElement {
       box-sizing: border-box;
       padding: 8px;
       overflow: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: none;
       border-radius: inherit;
+    }
+
+    .tool-island__menu-scroll::-webkit-scrollbar {
+      display: none;
     }
 
     .tool-island__menu-options {
@@ -231,13 +216,14 @@ export class ToolDropdown extends LitElement {
 
     .tool-island__search-input:focus-visible {
       outline: 2px solid color-mix(in srgb, var(--accent) 82%, white);
-      outline-offset: 3px;
+      outline-offset: -2px;
     }
 
     .tool-island__search-icon {
       position: absolute;
       left: 12px;
-      top: 50%;
+      /* Centred on the field, which starts below 8px of padding. */
+      top: calc(50% + 4px);
       width: 15px;
       height: 15px;
       color: var(--text);
@@ -250,7 +236,8 @@ export class ToolDropdown extends LitElement {
       appearance: none;
       position: absolute;
       right: 5px;
-      top: 50%;
+      /* Centred on the field, which starts below 8px of padding. */
+      top: calc(50% + 4px);
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -296,27 +283,6 @@ export class ToolDropdown extends LitElement {
       letter-spacing: 0;
     }
 
-    .tool-island__menu::before {
-      content: "";
-      position: absolute;
-      z-index: 0;
-      inset: 0;
-      box-sizing: border-box;
-      border: 8px solid transparent;
-      border-radius: inherit;
-      pointer-events: none;
-      backdrop-filter: blur(48px) saturate(var(--glass-saturation));
-      -webkit-backdrop-filter: blur(48px) saturate(var(--glass-saturation));
-      -webkit-mask:
-        linear-gradient(black, black) border-box,
-        linear-gradient(black, black) padding-box;
-      -webkit-mask-composite: xor;
-      mask:
-        linear-gradient(black, black) border-box,
-        linear-gradient(black, black) padding-box;
-      mask-composite: subtract;
-    }
-
     .tool-island__dropdown.is-open .tool-island__menu {
       opacity: 1;
       visibility: visible;
@@ -325,15 +291,51 @@ export class ToolDropdown extends LitElement {
       transition-delay: 0s;
     }
 
+    /* Below, the menu is not a popover: it unrolls inside the surrounding glass, so the pill
+       itself grows to hold the options. That glass supplies the surface and its light. */
+    :host([placement="below"]) .tool-island__dropdown {
+      display: grid;
+      grid-template-rows: auto 0fr;
+      transition: grid-template-rows 260ms cubic-bezier(0.3, 0.8, 0.3, 1);
+    }
+
+    :host([placement="below"]) .tool-island__dropdown.is-open {
+      grid-template-rows: auto 1fr;
+    }
+
     :host([placement="below"]) .tool-island__menu {
-      top: calc(100% + 12px);
-      bottom: auto;
-      transform: translateY(-8px) scale(0.98);
-      transform-origin: top right;
+      position: static;
+      width: auto;
+      min-width: 0;
+      min-height: 0;
+      max-height: none;
+      border-radius: 24px;
+      background: none;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      transform: none;
+      transition:
+        opacity 200ms ease,
+        visibility 0s linear 260ms;
     }
 
     :host([placement="below"]) .tool-island__dropdown.is-open .tool-island__menu {
-      transform: translateY(0) scale(1);
+      transform: none;
+      transition-delay: 0s;
+    }
+
+    :host([placement="below"]) .tool-island__menu-scroll {
+      /* Full height from the start, so opening uncovers the options instead of squeezing them. */
+      flex: none;
+      max-height: min(480px, calc(100svh - 136px));
+      padding: 8px 0 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      :host([placement="below"]) .tool-island__dropdown {
+        transition: none;
+      }
     }
 
     .tool-island__option {
@@ -391,13 +393,6 @@ export class ToolDropdown extends LitElement {
       .tool-island__menu {
         width: min(260px, calc(100vw - 48px));
       }
-
-      :host([placement="below"]) .tool-island__menu,
-      :host([placement="below"]) .tool-island__dropdown.is-open .tool-island__menu {
-        right: 0;
-        transform: translateY(0) scale(1);
-        transform-origin: top right;
-      }
     }
   `;
 
@@ -441,7 +436,19 @@ export class ToolDropdown extends LitElement {
   }
 
   protected override updated(changedProperties: PropertyValues<this>): void {
-    if (!this.searchable || !changedProperties.has("open") || !this.open) {
+    if (!changedProperties.has("open") || !this.open) {
+      return;
+    }
+
+    // There is no scrollbar to hint at options out of view, so start at the current one.
+    const list = this.renderRoot.querySelector<HTMLElement>(".tool-island__menu-scroll");
+    const selected = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+
+    if (list && selected) {
+      list.scrollTop = selected.offsetTop - (list.clientHeight - selected.offsetHeight) / 2;
+    }
+
+    if (!this.searchable) {
       return;
     }
 
@@ -589,11 +596,13 @@ export class ToolDropdown extends LitElement {
           aria-haspopup="listbox"
           @click=${this.emitToggle}
         >
+          <glass-rim bevel="4"></glass-rim>
           <span class="tool-island__select-content"
             >${this.renderIcon()} <span class="tool-island__label">${label}</span></span
           >
         </button>
         <div class="tool-island__menu">
+          ${this.placement === "above" ? html`<glass-rim bevel="8"></glass-rim>` : null}
           ${this.searchable ? this.renderSearch() : null}
           <div class="tool-island__menu-scroll">
             <div class="tool-island__menu-options" role="listbox" aria-label=${this.listboxLabel}>

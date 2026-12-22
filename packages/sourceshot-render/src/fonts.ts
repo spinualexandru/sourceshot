@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
- * satori has no access to system fonts and does not synthesize faces, and the code
- * themes use italic comments and bold keywords — so all four faces must be real.
+ * resvg is given no system fonts and does not synthesize faces, and the code themes
+ * use italic comments and bold keywords — so all four faces must be real.
  */
 const faces = [
   { file: "JetBrainsMono-Regular.ttf", weight: 400, style: "normal" },
@@ -17,7 +17,7 @@ export type FontStyleId = 0 | 1 | 2 | 3;
 
 export const codeFontFamily = "JetBrains Mono";
 
-/** JetBrains Mono advances 600/1000 units per em; verified against satori's layout. */
+/** JetBrains Mono advances 600/1000 units per em. */
 export const codeCharAdvanceRatio = 0.6;
 
 export type LoadedFont = {

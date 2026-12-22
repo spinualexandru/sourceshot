@@ -21,15 +21,12 @@ const monoVariables = {
   "--glass-reflex-dark": "1.18",
   "--glass-reflex-light": "0.82",
   "--glass-saturation": "0%",
+  "--glass-pane-brightness": "1.14",
   "--code-container-border": "#f0f6f0",
   "--code-container-bg": "#edf3ed",
-  "--code-container-fill-start": "50%",
-  "--code-container-fill-mid": "18%",
-  "--code-container-shine": "34%",
-  "--code-container-top-reflex": "40%",
-  "--code-container-border-start": "84%",
-  "--code-container-border-end": "70%",
-  "--code-container-overlay-opacity": "0.5",
+  "--code-container-fill-start": "56%",
+  "--code-container-fill-mid": "42%",
+  "--code-container-top-reflex": "26%",
 } as const;
 
 type ThemeCssVariableName = keyof typeof monoVariables;
@@ -58,15 +55,12 @@ const monoDarkVariables = {
   "--glass-reflex-dark": "1.9",
   "--glass-reflex-light": "0.34",
   "--glass-saturation": "0%",
+  "--glass-pane-brightness": "0.68",
   "--code-container-border": "#3d403d",
   "--code-container-bg": "#171a18",
-  "--code-container-fill-start": "78%",
-  "--code-container-fill-mid": "44%",
-  "--code-container-shine": "12%",
+  "--code-container-fill-start": "56%",
+  "--code-container-fill-mid": "38%",
   "--code-container-top-reflex": "18%",
-  "--code-container-border-start": "58%",
-  "--code-container-border-end": "44%",
-  "--code-container-overlay-opacity": "0.48",
 } as const satisfies ThemeCssVariables;
 
 const peachVariables = {
@@ -92,15 +86,12 @@ const peachVariables = {
   "--glass-reflex-dark": "1.28",
   "--glass-reflex-light": "0.88",
   "--glass-saturation": "172%",
+  "--glass-pane-brightness": "1.14",
   "--code-container-border": "#fff8f5",
   "--code-container-bg": "#fff8f5",
-  "--code-container-fill-start": "54%",
-  "--code-container-fill-mid": "24%",
-  "--code-container-shine": "42%",
-  "--code-container-top-reflex": "44%",
-  "--code-container-border-start": "92%",
-  "--code-container-border-end": "82%",
-  "--code-container-overlay-opacity": "0.58",
+  "--code-container-fill-start": "56%",
+  "--code-container-fill-mid": "42%",
+  "--code-container-top-reflex": "26%",
 } as const satisfies ThemeCssVariables;
 
 const oceanVariables = {
@@ -126,15 +117,12 @@ const oceanVariables = {
   "--glass-reflex-dark": "1.3",
   "--glass-reflex-light": "0.9",
   "--glass-saturation": "164%",
+  "--glass-pane-brightness": "1.14",
   "--code-container-border": "#e8f6f7",
   "--code-container-bg": "#e8f6f7",
-  "--code-container-fill-start": "54%",
-  "--code-container-fill-mid": "24%",
-  "--code-container-shine": "42%",
-  "--code-container-top-reflex": "44%",
-  "--code-container-border-start": "92%",
-  "--code-container-border-end": "82%",
-  "--code-container-overlay-opacity": "0.58",
+  "--code-container-fill-start": "56%",
+  "--code-container-fill-mid": "42%",
+  "--code-container-top-reflex": "26%",
 } as const satisfies ThemeCssVariables;
 
 /**
@@ -147,6 +135,7 @@ function createThemeVariables({
   bg,
   border,
   card,
+  density,
   glass,
   glassDark,
   glassLight,
@@ -159,6 +148,8 @@ function createThemeVariables({
   bg: string;
   border: string;
   card: string;
+  /** How much of the card colour covers the backdrop at the lit corner and the far one. */
+  density?: readonly [near: number, far: number];
   glass: string;
   glassDark: string;
   glassLight: string;
@@ -195,10 +186,10 @@ function createThemeVariables({
     "--glass-saturation": "160%",
     "--code-container-border": card,
     "--code-container-bg": card,
-    // Coloured backdrops show through the glass more than the mono ones, so dark cards are denser.
-    ...(appearance === "dark"
-      ? { "--code-container-fill-start": "88%", "--code-container-fill-mid": "62%" }
-      : {}),
+    ...(density && {
+      "--code-container-fill-start": `${density[0]}%`,
+      "--code-container-fill-mid": `${density[1]}%`,
+    }),
   };
 }
 
@@ -251,7 +242,9 @@ const sunsetVariables = createThemeVariables({
   bg: "#7a2a5c",
   glows: ["#ffb347", "#f4556a", "#3b1760", "#ff8a5c"],
   border: "#8d4a75",
-  card: "#24102a",
+  card: "#2b1034",
+  // The hottest backdrop of all: a denser pane keeps orange from muddying the plum.
+  density: [62, 48],
   accent: "#ffb36b",
   glass: "#5a2350",
   glassLight: "#ffe0cc",
@@ -281,6 +274,8 @@ const catppuccinMochaVariables = createThemeVariables({
   glows: ["#cba6f7", "#45475a", "#11111b", "#89b4fa"],
   border: "#45475a",
   card: "#1e1e2e",
+  // Catppuccin's own code colours stay as published, so the pane carries their contrast.
+  density: [84, 78],
   accent: "#cba6f7",
   glass: "#313244",
   glassLight: "#cdd6f4",
@@ -338,6 +333,13 @@ export type ThemeDefinition = {
   syntax: SyntaxPalette;
 };
 
+/**
+ * Builds a palette from a theme's code colours.
+ *
+ * Every colour is legible on the glass as rendered, not just on the flat card colour:
+ * `readability.test.ts` in @sourceshot/render holds them to that. Only keywords are bold, so
+ * the structure of the code stands out and hue alone tells the other roles apart.
+ */
 function createSyntaxPalette({
   background,
   comment,
@@ -346,6 +348,8 @@ function createSyntaxPalette({
   keyword,
   literal,
   name,
+  property,
+  punctuation,
   string,
   typeName,
 }: {
@@ -356,6 +360,8 @@ function createSyntaxPalette({
   keyword: string;
   literal: string;
   name: string;
+  property: string;
+  punctuation: string;
   string: string;
   typeName: string;
 }): SyntaxPalette {
@@ -372,24 +378,24 @@ function createSyntaxPalette({
     tokens: {
       text: style(foreground),
       variable: style(foreground),
-      property: style(foreground),
-      attribute: style(foreground),
+      property: style(property),
+      attribute: style(property),
       heading: style(foreground, "bold"),
       comment: style(comment, "italic"),
       keyword: style(keyword, "bold"),
       tag: style(keyword, "bold"),
       deleted: style(keyword),
-      operator: style(comment),
-      punctuation: style(comment),
-      type: style(typeName, "bold"),
-      function: style(functionName, "bold"),
+      operator: style(punctuation),
+      punctuation: style(punctuation),
+      type: style(typeName),
+      function: style(functionName),
       string: style(string),
       regex: style(string),
-      entity: style(string),
+      entity: style(literal),
       inserted: style(string),
-      number: style(literal, "bold"),
-      boolean: style(literal, "bold"),
-      null: style(literal, "bold"),
+      number: style(literal),
+      boolean: style(literal),
+      null: style(literal),
     },
   };
 }
@@ -404,13 +410,15 @@ export const themeOptions = [
     syntax: createSyntaxPalette({
       name: "sourceshot-mono",
       background: monoVariables["--bg"],
-      foreground: "#252a27",
-      comment: "#68736c",
-      keyword: "#62486d",
-      typeName: "#356455",
-      functionName: "#3d5f83",
-      string: "#8a5038",
-      literal: "#705e20",
+      foreground: "#222824",
+      property: "#3a4a54",
+      punctuation: "#4a564f",
+      comment: "#4e5651",
+      keyword: "#014933",
+      typeName: "#205e47",
+      functionName: "#14597a",
+      string: "#415b15",
+      literal: "#824103",
     }),
   },
   {
@@ -421,13 +429,15 @@ export const themeOptions = [
     syntax: createSyntaxPalette({
       name: "sourceshot-mono-dark",
       background: monoDarkVariables["--bg"],
-      foreground: "#f1f5f1",
-      comment: "#bec8c0",
-      keyword: "#efb6db",
-      typeName: "#9bd6c1",
-      functionName: "#abc7ed",
-      string: "#eebc96",
-      literal: "#ddd092",
+      foreground: "#ebf4ef",
+      property: "#cadee9",
+      punctuation: "#bccac1",
+      comment: "#bdc7c1",
+      keyword: "#caf3e0",
+      typeName: "#97dfc8",
+      functionName: "#97cfeb",
+      string: "#b1d18a",
+      literal: "#f1bc7e",
     }),
   },
   {
@@ -438,13 +448,15 @@ export const themeOptions = [
     syntax: createSyntaxPalette({
       name: "sourceshot-peach",
       background: peachVariables["--code-bg"],
-      foreground: "#562e30",
-      comment: "#8c5e58",
-      keyword: "#a23938",
-      typeName: "#8e3d58",
-      functionName: "#b94743",
-      string: "#a94724",
-      literal: "#87510e",
+      foreground: "#3a1d1a",
+      property: "#5a3346",
+      punctuation: "#6f3d37",
+      comment: "#66433e",
+      keyword: "#980220",
+      typeName: "#6f3e03",
+      functionName: "#8d0e5d",
+      string: "#02553f",
+      literal: "#672f8a",
     }),
   },
   {
@@ -455,13 +467,15 @@ export const themeOptions = [
     syntax: createSyntaxPalette({
       name: "sourceshot-ocean",
       background: oceanVariables["--code-bg"],
-      foreground: "#1b365e",
-      comment: "#587791",
-      keyword: "#3d5c9c",
-      typeName: "#246d94",
-      functionName: "#3155a0",
-      string: "#176983",
-      literal: "#80518f",
+      foreground: "#132741",
+      property: "#243d5c",
+      punctuation: "#244876",
+      comment: "#324a69",
+      keyword: "#4d2da5",
+      typeName: "#004e5a",
+      functionName: "#024789",
+      string: "#015136",
+      literal: "#900d2a",
     }),
   },
   {
@@ -472,13 +486,15 @@ export const themeOptions = [
     syntax: createSyntaxPalette({
       name: "sourceshot-midnight",
       background: midnightVariables["--code-bg"],
-      foreground: "#e6eaff",
-      comment: "#a5aed8",
-      keyword: "#c79bff",
-      typeName: "#7fd6ff",
-      functionName: "#8fb0ff",
-      string: "#9fe3b0",
-      literal: "#ffc58a",
+      foreground: "#eceffe",
+      property: "#c8dcfe",
+      punctuation: "#a8afd0",
+      comment: "#a4aac0",
+      keyword: "#c48cff",
+      typeName: "#6de0fb",
+      functionName: "#9bbeff",
+      string: "#75dbb6",
+      literal: "#e8a869",
     }),
   },
   {
@@ -489,13 +505,15 @@ export const themeOptions = [
     syntax: createSyntaxPalette({
       name: "sourceshot-forest",
       background: forestVariables["--code-bg"],
-      foreground: "#e8f2e3",
-      comment: "#a7bda3",
-      keyword: "#e6a66b",
-      typeName: "#8fd6b4",
-      functionName: "#b5dd7a",
-      string: "#e8d48a",
-      literal: "#d7a9e3",
+      foreground: "#e9f4e6",
+      property: "#e3dcb8",
+      punctuation: "#a7b9a3",
+      comment: "#a9b5a7",
+      keyword: "#89c450",
+      typeName: "#7ce3d3",
+      functionName: "#d2be5d",
+      string: "#fab36d",
+      literal: "#ff9895",
     }),
   },
   {
@@ -506,13 +524,15 @@ export const themeOptions = [
     syntax: createSyntaxPalette({
       name: "sourceshot-ember",
       background: emberVariables["--code-bg"],
-      foreground: "#f8e9e0",
-      comment: "#c2a89c",
-      keyword: "#ff7b6b",
-      typeName: "#ffc15e",
-      functionName: "#ff9e5e",
-      string: "#d8d27a",
-      literal: "#f6a5c0",
+      foreground: "#feece4",
+      property: "#f4d4bb",
+      punctuation: "#c5ab9f",
+      comment: "#b9a69e",
+      keyword: "#ff7f73",
+      typeName: "#eccb61",
+      functionName: "#ffa659",
+      string: "#aed09c",
+      literal: "#f594c3",
     }),
   },
   {
@@ -523,13 +543,15 @@ export const themeOptions = [
     syntax: createSyntaxPalette({
       name: "sourceshot-sunset",
       background: sunsetVariables["--code-bg"],
-      foreground: "#fdeee9",
-      comment: "#d0b4c6",
-      keyword: "#ff8fa3",
-      typeName: "#ffc971",
-      functionName: "#ffab76",
-      string: "#b8e6a0",
-      literal: "#d3b0ff",
+      foreground: "#feeaf4",
+      property: "#fdd0b6",
+      punctuation: "#cdacbe",
+      comment: "#c4adb9",
+      keyword: "#fe97b0",
+      typeName: "#efca61",
+      functionName: "#ffa56d",
+      string: "#7dd9ba",
+      literal: "#d1a3f3",
     }),
   },
   {
@@ -540,13 +562,15 @@ export const themeOptions = [
     syntax: createSyntaxPalette({
       name: "sourceshot-lavender",
       background: lavenderVariables["--code-bg"],
-      foreground: "#2f2454",
-      comment: "#736894",
-      keyword: "#7a3fc4",
-      typeName: "#1f6a94",
-      functionName: "#4b4fc0",
-      string: "#2a7456",
-      literal: "#a8456f",
+      foreground: "#26223d",
+      property: "#344466",
+      punctuation: "#51497a",
+      comment: "#524d6f",
+      keyword: "#6b2ab2",
+      typeName: "#04586b",
+      functionName: "#224aa9",
+      string: "#025c3b",
+      literal: "#981064",
     }),
   },
   {
@@ -558,6 +582,8 @@ export const themeOptions = [
       name: "sourceshot-catppuccin-mocha",
       background: catppuccinMochaVariables["--code-bg"],
       foreground: "#cdd6f4",
+      property: "#b4befe",
+      punctuation: "#9399b2",
       comment: "#9399b2",
       keyword: "#cba6f7",
       typeName: "#f9e2af",

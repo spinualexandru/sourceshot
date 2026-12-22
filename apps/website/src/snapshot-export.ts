@@ -15,6 +15,7 @@ import {
   renderCodeHtml,
 } from "@sourceshot/core";
 import { downloadBlob, openBlobImage } from "./blob-actions.ts";
+import { paintGlassRim } from "./glass-rim.ts";
 import { applyTheme, applyThemeProperties } from "./theme.ts";
 
 let htmlToImagePromise: Promise<typeof import("html-to-image")> | undefined;
@@ -46,6 +47,10 @@ async function createSnapshotFrame(codeHtml: string, theme: AppTheme) {
   render(
     html`
       <div class="code__container code__container--snapshot">
+        <div class="code__glass" aria-hidden="true">
+          <div class="code__pane"></div>
+          <canvas class="code__rim"></canvas>
+        </div>
         <div class="code__editor code__editor--snapshot">
           <div class="code__output code__output--snapshot" aria-hidden="true">
             ${unsafeHTML(codeHtml)}
@@ -91,7 +96,13 @@ async function createSnapshotFrame(codeHtml: string, theme: AppTheme) {
   frame.style.setProperty("--snapshot-height", `${height}px`);
   await waitForLayout();
 
-  return { frame, host, width, height };
+  const pixelRatio = getSnapshotPixelRatio(width, height);
+  const rim = frame.querySelector<HTMLCanvasElement>(".code__rim");
+  if (rim) {
+    paintGlassRim(rim, { scene: frame, theme, scale: pixelRatio });
+  }
+
+  return { frame, host, width, height, pixelRatio };
 }
 
 export async function createPageSnapshotBlob(
@@ -100,13 +111,13 @@ export async function createPageSnapshotBlob(
   theme: AppTheme,
 ) {
   const codeHtml = await renderCodeHtml(code, language, theme);
-  const { frame, host, width, height } = await createSnapshotFrame(codeHtml, theme);
+  const { frame, host, width, height, pixelRatio } = await createSnapshotFrame(codeHtml, theme);
 
   try {
     const { toBlob } = await getHtmlToImage();
     const blob = await toBlob(frame, {
       height,
-      pixelRatio: getSnapshotPixelRatio(width, height),
+      pixelRatio,
       skipAutoScale: true,
       // The snapshot uses system fonts. The wordmark font is outside the frame.
       skipFonts: true,

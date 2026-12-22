@@ -17,7 +17,7 @@ describe("renderCodeHtml", () => {
   it("wraps the code in a .highlights block coloured with the theme foreground", async () => {
     const html = await renderCodeHtml("x", "plaintext", "mono");
 
-    expect(html).toMatch(/^<pre class="highlights" style="[^"]*\bcolor:#252a27[^"]*"><code>/);
+    expect(html).toMatch(/^<pre class="highlights" style="[^"]*\bcolor:#222824[^"]*"><code>/);
     expect(html).toMatch(/<\/code><\/pre>$/);
   });
 
@@ -34,15 +34,15 @@ describe("renderCodeHtml", () => {
   it("styles tokens inline from the theme's syntax palette", async () => {
     const html = await renderCodeHtml("const answer = 42; // done", "typescript", "mono");
 
-    expect(html).toMatch(/<span style="color:#62486d;font-weight:700">const\s*<\/span>/);
-    expect(html).toMatch(/<span style="color:#68736c;font-style:italic[^"]*">\/\/ done/);
+    expect(html).toMatch(/<span style="color:#014933;font-weight:700">const\s*<\/span>/);
+    expect(html).toMatch(/<span style="color:#4e5651;font-style:italic[^"]*">\/\/ done/);
   });
 
   it("follows the selected theme", async () => {
     const html = await renderCodeHtml("const x = 1;", "typescript", "mono-dark");
 
-    expect(html).toContain("color:#efb6db");
-    expect(html).not.toContain("color:#62486d");
+    expect(html).toContain("color:#caf3e0");
+    expect(html).not.toContain("color:#014933");
   });
 
   it.each([
@@ -84,13 +84,13 @@ describe("renderCodeTokens", () => {
     const [comment] = tokens[0];
     const keyword = tokens[1].find((token) => token.content.trim() === "const");
 
-    expect(comment).toMatchObject({ italic: true, bold: false, color: "#68736c" });
-    expect(keyword).toMatchObject({ bold: true, color: "#62486d" });
+    expect(comment).toMatchObject({ italic: true, bold: false, color: "#4e5651" });
+    expect(keyword).toMatchObject({ bold: true, color: "#014933" });
   });
 
   it("returns the theme's foreground and background", async () => {
     expect(await renderCodeTokens("x", "plaintext", "peach")).toMatchObject({
-      fg: "#562e30",
+      fg: "#3a1d1a",
       bg: "#fff8f5",
     });
   });

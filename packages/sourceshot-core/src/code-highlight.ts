@@ -133,7 +133,7 @@ export async function renderCodeHtml(code: string, language: CodeLanguage, theme
 
 /**
  * Same highlighting as `renderCodeHtml`, but returns the token grid instead of
- * markup. Renderers without an inline formatting context (satori) need this.
+ * markup. The headless renderer places glyphs itself, so it needs this.
  */
 export async function renderCodeTokens(
   code: string,

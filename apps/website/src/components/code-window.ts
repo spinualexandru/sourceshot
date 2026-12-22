@@ -1,6 +1,7 @@
 import { LitElement, css, html, unsafeCSS } from "lit";
 import { customElement, property, query } from "lit/decorators.js";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import "./glass-rim.ts";
 import codeCardStyles from "./code-card.css?inline";
 
 type CodeScrollPosition = {
@@ -29,6 +30,7 @@ export class SourceCodeWindow extends LitElement {
         margin: 0;
         padding: var(--editor-padding);
         overflow: auto;
+        scrollbar-width: none;
         background: transparent;
         color: transparent;
         caret-color: var(--text-h);
@@ -37,6 +39,10 @@ export class SourceCodeWindow extends LitElement {
         tab-size: 2;
         white-space: pre;
         -webkit-text-fill-color: transparent;
+      }
+
+      .code__textarea::-webkit-scrollbar {
+        display: none;
       }
 
       .code__textarea:hover,
@@ -141,6 +147,10 @@ export class SourceCodeWindow extends LitElement {
   protected override render() {
     return html`
       <div class="code__container">
+        <div class="code__glass" aria-hidden="true">
+          <div class="code__pane"></div>
+          <glass-rim></glass-rim>
+        </div>
         <div class="code__editor">
           <div class="code__output" aria-hidden="true">${unsafeHTML(this.codeHtml)}</div>
           <textarea

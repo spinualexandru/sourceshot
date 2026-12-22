@@ -2,6 +2,7 @@ import { Copy, Download, Languages, WandSparkles, createElement, type IconNode }
 import { LitElement, css, html } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { type CodeLanguage, languageOptions } from "@sourceshot/core";
+import "./glass-rim.ts";
 import "./tool-dropdown.ts";
 
 export type ToolIslandActionEvent = CustomEvent<{
@@ -27,22 +28,6 @@ export class ToolIsland extends LitElement {
       backdrop-filter: blur(12px) saturate(var(--glass-saturation));
       -webkit-backdrop-filter: blur(12px) saturate(var(--glass-saturation));
       box-shadow:
-        inset 0 0 0 1px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 14%), transparent),
-        inset 1.8px 3px 0 -2px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 88%), transparent),
-        inset -2px -2px 0 -2px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 76%), transparent),
-        inset -3px -8px 1px -6px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 58%), transparent),
-        inset -0.3px -1px 4px 0
-          color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 12%), transparent),
-        inset -1.5px 2.5px 0 -2px
-          color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 20%), transparent),
-        inset 0 3px 4px -2px
-          color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 20%), transparent),
-        inset 2px -6.5px 1px -4px
-          color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 10%), transparent),
         0 1px 5px 0
           color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 10%), transparent),
         0 18px 44px 0
@@ -71,21 +56,8 @@ export class ToolIsland extends LitElement {
       letter-spacing: 0;
       white-space: nowrap;
       cursor: pointer;
-      box-shadow:
-        inset 0 0 0 1px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 12%), transparent),
-        inset 2px 1px 0 -1px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 88%), transparent),
-        inset -1.5px -1px 0 -1px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 72%), transparent),
-        inset -2px -6px 1px -5px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 56%), transparent),
-        inset -1px 2px 3px -1px
-          color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 18%), transparent),
-        inset 0 -4px 1px -2px
-          color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 10%), transparent),
-        0 3px 6px 0
-          color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 8%), transparent);
+      box-shadow: 0 3px 6px 0
+        color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 8%), transparent);
       transition:
         background-color 180ms ease,
         box-shadow 180ms ease,
@@ -185,6 +157,7 @@ export class ToolIsland extends LitElement {
 
   protected override render() {
     return html`
+      <glass-rim bevel="8"></glass-rim>
       <button
         class="tool-island__button"
         type="button"
@@ -192,6 +165,7 @@ export class ToolIsland extends LitElement {
         ?disabled=${this.formatInProgress}
         @click=${() => this.emitAction("format")}
       >
+        <glass-rim bevel="4"></glass-rim>
         ${this.renderIcon(WandSparkles)}
         <span class="tool-island__button-label">Format</span>
       </button>
@@ -202,6 +176,7 @@ export class ToolIsland extends LitElement {
         ?disabled=${this.exportInProgress}
         @click=${() => this.emitAction("export")}
       >
+        <glass-rim bevel="4"></glass-rim>
         ${this.renderIcon(Download)}
         <span class="tool-island__button-label">Export</span>
       </button>
@@ -214,6 +189,7 @@ export class ToolIsland extends LitElement {
         ?disabled=${this.copyInProgress}
         @click=${() => this.emitAction("copy")}
       >
+        <glass-rim bevel="4"></glass-rim>
         ${this.renderIcon(Copy)}
         <span class="tool-island__button-label">Copy</span>
       </button>

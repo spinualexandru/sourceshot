@@ -1,6 +1,7 @@
 import { type Plugin, defineConfig } from "vite-plus";
 // Imported by path, not as @sourceshot/core: the config runs in Node before any build,
 // where the package would resolve to core's (possibly unbuilt) dist.
+import { getBackdropCss } from "../../packages/sourceshot-core/src/backdrop.ts";
 import { defaultTheme, getTheme } from "../../packages/sourceshot-core/src/theme-definitions.ts";
 
 /**
@@ -9,7 +10,8 @@ import { defaultTheme, getTheme } from "../../packages/sourceshot-core/src/theme
  */
 function defaultThemePalette(): Plugin {
   const { appearance, variables } = getTheme(defaultTheme);
-  const declarations = Object.entries(variables).map(([name, value]) => `${name}: ${value};`);
+  const properties = { ...variables, "--backdrop": getBackdropCss(defaultTheme) };
+  const declarations = Object.entries(properties).map(([name, value]) => `${name}: ${value};`);
 
   return {
     name: "sourceshot:default-theme-palette",

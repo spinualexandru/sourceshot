@@ -32,8 +32,6 @@ export type RenderOptions = {
   scale?: number;
   /** Optional pixel area ceiling for automatic pixel ratio (ignored when `scale` is explicit). */
   maxPixelArea?: number;
-  /** Retained for backwards compatibility; the direct compositor always renders fast real Gaussian shadows. */
-  fastShadows?: boolean;
   /** Periodically yields to the event loop during compositing so UI animations stay smooth. */
   yieldToEventLoop?: boolean;
   /** Optional cache namespace isolating glyph atlases across different rasterizers. */
@@ -52,7 +50,13 @@ export type RenderSvgResult = {
   pixelRatio: number;
 };
 
-export type RenderResult = { png: Buffer; svg: string; width: number; height: number };
+export type RenderResult = {
+  png: Buffer;
+  /** Built when first read, since most callers only want the PNG. */
+  readonly svg: string;
+  width: number;
+  height: number;
+};
 
 function resolvePixelRatio(
   width: number,
@@ -93,14 +97,15 @@ export async function renderSnapshotSvg({
   });
   const clippedLines = clipLines(lines, layout.visibleColumns);
 
+  const pixelRatio = resolvePixelRatio(layout.width, layout.height, scale, maxPixelArea);
   const svg = buildSnapshotSvg({
     lines: clippedLines,
     layout,
     paint,
+    scale: pixelRatio,
     grainStrength,
     grainTileUri,
   });
-  const pixelRatio = resolvePixelRatio(layout.width, layout.height, scale, maxPixelArea);
 
   return { svg, width: layout.width, height: layout.height, pixelRatio };
 }
@@ -168,15 +173,22 @@ export async function renderSnapshot(options: RenderOptions): Promise<RenderResu
     yieldToEventLoop,
   });
 
-  // Start async libuv PNG deflation first so SVG string assembly overlaps with C++ compression.
-  const pngPromise = encodeRgbScanlinesToPng(scanlines, outWidth, outHeight);
-  const svg = buildSnapshotSvg({
-    lines: clippedLines,
-    layout,
-    paint,
-    grainStrength,
-  });
-  const png = await pngPromise;
+  const png = await encodeRgbScanlinesToPng(scanlines, outWidth, outHeight);
+  let svg: string | undefined;
 
-  return { png, svg, width: layout.width, height: layout.height };
+  return {
+    png,
+    get svg() {
+      svg ??= buildSnapshotSvg({
+        lines: clippedLines,
+        layout,
+        paint,
+        scale: pixelRatio,
+        grainStrength,
+      });
+      return svg;
+    },
+    width: layout.width,
+    height: layout.height,
+  };
 }

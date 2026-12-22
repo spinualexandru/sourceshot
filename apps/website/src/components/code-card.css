@@ -2,6 +2,13 @@
  * The code card shared by the editor's shadow root (code-window.ts) and the light-DOM
  * snapshot frame that html-to-image exports (style.css). Snapshot-only sizing stays in
  * style.css and the editable textarea overlay stays in code-window.ts.
+ *
+ * Bottom to top:
+ *   .code__pane  the frosted, tinted pane behind the code
+ *   .code__rim   the bevelled glass around it, a canvas in exports and <glass-rim> on the page
+ * The CLI and VS Code paint the same pane from theme-paint.ts, so change both together. The rim
+ * comes from core's glass.ts everywhere. Painting --backdrop here instead of using
+ * backdrop-filter is what keeps the pane identical.
  */
 
 .code__container {
@@ -9,94 +16,100 @@
   width: min(80vw, 1126px);
   height: 50vh;
   box-sizing: border-box;
-  background:
-    radial-gradient(
-        circle at 82% 0%,
-        color-mix(
-            in srgb,
-            var(--glass-light) calc(var(--glass-reflex-light) * var(--code-container-top-reflex)),
-            transparent
-          )
-          0 18%,
-        transparent 44%
-      )
-      padding-box,
-    radial-gradient(
-        circle at 50% 100%,
-        color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 9%), transparent),
-        transparent 48%
-      )
-      padding-box,
-    linear-gradient(
-        145deg,
-        color-mix(in srgb, var(--code-container-bg) var(--code-container-fill-start), transparent),
-        color-mix(in srgb, var(--glass) var(--code-container-fill-mid), transparent) 46%,
-        color-mix(in srgb, var(--glass-light) var(--code-container-shine), transparent) 100%
-      )
-      padding-box,
-    linear-gradient(
-        45deg,
-        color-mix(in srgb, var(--glass-light) var(--code-container-border-start), transparent),
-        color-mix(in srgb, var(--glass-light) 40%, transparent) 22%,
-        color-mix(in srgb, var(--glass-dark) 16%, transparent) 38%,
-        color-mix(in srgb, var(--glass) 48%, transparent) 62%,
-        color-mix(in srgb, var(--glass-dark) 11%, transparent) 78%,
-        color-mix(in srgb, var(--glass-light) var(--code-container-border-end), transparent)
-      )
-      border-box;
-  background-color: color-mix(in srgb, var(--glass) 12%, transparent);
-  backdrop-filter: blur(30px) saturate(var(--glass-saturation)) brightness(1.08);
-  -webkit-backdrop-filter: blur(30px) saturate(var(--glass-saturation)) brightness(1.08);
-  border-radius: 32px;
-  border: 6px solid transparent;
-  padding: 24px;
+  border-radius: 40px;
+  padding: 30px;
   display: flex;
   flex-direction: column;
   gap: 18px;
   overflow: hidden;
+  isolation: isolate;
   box-shadow:
-    inset 0 0 0 1px
-      color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 14%), transparent),
-    inset 2px 3px 0 -2px
-      color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 92%), transparent),
-    inset -3px -2px 0 -2px
-      color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 78%), transparent),
-    inset -6px -11px 2px -8px
-      color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 62%), transparent),
-    inset -0.5px -1px 5px 0
-      color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 12%), transparent),
-    inset -2px 3px 0 -2px
-      color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 18%), transparent),
-    inset 0 4px 5px -3px
-      color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 16%), transparent),
-    inset 3px -9px 2px -6px
+    0 1px 3px
       color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 10%), transparent),
-    0 1px 6px
+    0 8px 18px
       color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 10%), transparent),
-    0 18px 46px
-      color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 18%), transparent);
+    0 28px 60px
+      color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 20%), transparent);
 }
 
-.code__container::before {
+.code__glass,
+.code__rim,
+.code__pane,
+.code__pane::before,
+.code__pane::after {
   content: "";
   position: absolute;
-  z-index: 0;
   inset: 0;
+  box-sizing: border-box;
+  border-radius: inherit;
   pointer-events: none;
+}
+
+.code__rim {
+  width: 100%;
+  height: 100%;
+}
+
+/* The rim is 14px wide. The pane reaches 1px under it, so no seam shows between them. */
+.code__pane {
+  inset: 13px;
+  border-radius: 27px;
+  overflow: hidden;
+}
+
+/* 96px past the card, so the blur's own faded edge stays out of sight. */
+.code__pane::before {
+  inset: -109px;
+  border-radius: 0;
+  background-image: var(--backdrop);
+  /* Pushes the colours away from the text instead of burying them under a heavy tint. */
+  filter: blur(40px) saturate(calc(50% + var(--glass-saturation) * 0.5))
+    brightness(var(--glass-pane-brightness));
+}
+
+/*
+ * Tint, sheen and edge shading all span the whole card, 13px beyond the pane on every side. The
+ * shading starts at the rim and follows paneShade in glass.ts.
+ */
+.code__pane::after {
+  --shade: color-mix(in srgb, var(--glass-dark) 24%, transparent);
+  --lift: color-mix(in srgb, var(--glass-light) 19%, transparent);
+
+  inset: -13px;
+  border-radius: 0;
   background:
     linear-gradient(
-      115deg,
-      color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 34%), transparent),
-      transparent 28% 70%,
-      color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 6%), transparent)
+      to top,
+      var(--lift) 14px,
+      color-mix(in srgb, var(--lift) 60%, transparent) 19px,
+      color-mix(in srgb, var(--lift) 35%, transparent) 24px,
+      color-mix(in srgb, var(--lift) 17%, transparent) 30px,
+      color-mix(in srgb, var(--lift) 5%, transparent) 38px,
+      transparent 48px
+    ),
+    linear-gradient(
+      to bottom,
+      var(--shade) 14px,
+      color-mix(in srgb, var(--shade) 60%, transparent) 19px,
+      color-mix(in srgb, var(--shade) 35%, transparent) 24px,
+      color-mix(in srgb, var(--shade) 17%, transparent) 30px,
+      color-mix(in srgb, var(--shade) 5%, transparent) 38px,
+      transparent 48px
     ),
     radial-gradient(
-      circle at 82% 88%,
-      color-mix(in srgb, var(--bg-glow-rose) 14%, transparent),
-      transparent 44%
+      circle at 12% 0%,
+      color-mix(
+        in srgb,
+        var(--glass-light) calc(var(--glass-reflex-light) * var(--code-container-top-reflex)),
+        transparent
+      ),
+      transparent 62%
+    ),
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--code-container-bg) var(--code-container-fill-start), transparent),
+      color-mix(in srgb, var(--code-container-bg) var(--code-container-fill-mid), transparent)
     );
-  mix-blend-mode: normal;
-  opacity: var(--code-container-overlay-opacity);
 }
 
 .code__editor {

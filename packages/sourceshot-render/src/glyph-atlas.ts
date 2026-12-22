@@ -1,6 +1,5 @@
-import { codeLineHeight, editorFontSize } from "@sourceshot/core";
+import { parseColor, codeLineHeight, editorFontSize } from "@sourceshot/core";
 import { type CodeLine, charWidth } from "./code-lines.ts";
-import { parseColor } from "./color.ts";
 import { type FontStyleId, codeCharAdvanceRatio, codeFontFamily } from "./fonts.ts";
 import type { RawSvgRasterizer } from "./grain.ts";
 

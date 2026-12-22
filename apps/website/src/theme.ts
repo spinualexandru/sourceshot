@@ -1,6 +1,7 @@
 import {
   type AppTheme,
   defaultTheme,
+  getBackdropCss,
   getTheme,
   isAppTheme,
   themeCssVariableNames,
@@ -38,4 +39,5 @@ export function applyThemeProperties(element: HTMLElement, theme: AppTheme) {
   for (const variableName of themeCssVariableNames) {
     element.style.setProperty(variableName, variables[variableName]);
   }
+  element.style.setProperty("--backdrop", getBackdropCss(theme));
 }

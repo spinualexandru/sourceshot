@@ -1,31 +1,16 @@
-import { type AppTheme, getTheme } from "@sourceshot/core";
-import { type Rgba, adjust, mix, parseColor } from "./color.ts";
-
-export type GradientStop = {
-  pos: number;
-  r: number;
-  g: number;
-  b: number;
-  a: number;
-};
-
-export type LinearGradientSpec = {
-  angleDeg: number;
-  dx: number;
-  dy: number;
-  stops: readonly GradientStop[];
-};
-
-export type RadialGlowSpec = {
-  px: number;
-  py: number;
-  r: number;
-  g: number;
-  b: number;
-  strength: number;
-  from: number;
-  to: number;
-};
+import {
+  type AppTheme,
+  type BackdropGradients,
+  type LinearGradientSpec,
+  type RadialGradientSpec,
+  type Rgba,
+  getBackdropGradients,
+  getTheme,
+  makeLinearGradient,
+  makeStop,
+  paneShade,
+  parseColor,
+} from "@sourceshot/core";
 
 export type ShadowSpec = {
   dx: number;
@@ -37,52 +22,44 @@ export type ShadowSpec = {
   a: number;
 };
 
-export type InsetHighlightSpec = {
-  dx: number;
-  dy: number;
-  spread: number;
-  r: number;
-  g: number;
-  b: number;
-  a: number;
-};
+/** Shading that fades inwards from the pane's top or bottom edge, following `paneShade.falloff`. */
+export type PaneShadeSpec = Rgba & { side: "top" | "bottom" };
 
 export type ThemePaint = {
-  frameBase: LinearGradientSpec;
-  frameGlows: readonly RadialGlowSpec[];
+  theme: AppTheme;
+  backdrop: BackdropGradients;
   grainOpacity: number;
-  cardBorder: LinearGradientSpec;
-  cardFillTint: Rgba;
-  cardFill: LinearGradientSpec;
-  cardGlows: readonly RadialGlowSpec[];
-  cardOverlayOpacity: number;
-  cardOverlayLinear: LinearGradientSpec;
-  cardOverlayRadial: RadialGlowSpec;
-  cardHairline: Rgba;
+  /** `saturate()` and `brightness()` of the frosted backdrop behind the code. It pushes the colours away from the
+   * text's lightness, so the pane can stay see-through where a heavy tint would be needed. */
+  paneSaturation: number;
+  paneBrightness: number;
+  /** Tint of the frosted pane behind the code, inside the glass rim. */
+  pane: LinearGradientSpec;
+  paneSheen: RadialGradientSpec;
+  paneShades: readonly PaneShadeSpec[];
+  /** Outer drop shadows, back to front. */
   shadows: readonly ShadowSpec[];
-  insetHighlights: readonly InsetHighlightSpec[];
   codeForeground: string;
 };
 
+/**
+ * Geometry of the frosted pane in CSS pixels. `code-card.css` paints the same numbers, so change
+ * both. The glass rim around it is core's `glass.ts`, which every renderer shares.
+ *
+ * Gaussian radius of the frosting, and how far past the card its backdrop is painted.
+ */
+export const frostBlur = 40;
+export const frostMargin = 96;
+
 function clamp01(value: number): number {
   return value < 0 ? 0 : value > 1 ? 1 : value;
-}
-
-function makeLinearGradient(angleDeg: number, stops: readonly GradientStop[]): LinearGradientSpec {
-  const rad = (angleDeg * Math.PI) / 180;
-  return {
-    angleDeg,
-    dx: Math.sin(rad),
-    dy: -Math.cos(rad),
-    stops,
-  };
 }
 
 const themePaintCache = new Map<AppTheme, ThemePaint>();
 
 /**
  * Resolves a theme's CSS custom properties into structured numeric paint parameters
- * matching `theme-style.ts` and the website's `style.css` without CSS string parsing.
+ * matching the website's `style.css` and `code-card.css` without CSS string parsing.
  */
 export function resolveThemePaint(theme: AppTheme): ThemePaint {
   const cached = themePaintCache.get(theme);
@@ -95,130 +72,41 @@ export function resolveThemePaint(theme: AppTheme): ThemePaint {
   const dark = Number.parseFloat(variables["--glass-reflex-dark"]);
   const pct = (value: string) => Number.parseFloat(value);
 
-  const stop = (pos: number, hex: string, alphaPercent = 100): GradientStop => {
-    const c = parseColor(hex);
-    return { pos, r: c.r, g: c.g, b: c.b, a: clamp01((alphaPercent / 100) * c.a) };
-  };
-
-  const glow = (
-    pxPct: number,
-    pyPct: number,
-    hex: string,
-    strengthPct: number,
-    fromPct: number,
-    toPct: number,
-  ): RadialGlowSpec => {
-    const c = parseColor(hex);
-    return {
-      px: pxPct / 100,
-      py: pyPct / 100,
-      r: c.r,
-      g: c.g,
-      b: c.b,
-      strength: clamp01((strengthPct / 100) * c.a),
-      from: fromPct / 100,
-      to: toPct / 100,
-    };
-  };
-
   const glassLight = variables["--glass-light"];
   const glassDark = variables["--glass-dark"];
-  const glass = variables["--glass"];
 
-  const backdrop = mix(variables["--bg"], variables["--bg-glow-rose"], 0.35);
-  const saturation = pct(variables["--glass-saturation"]) / 100;
-  const cardFillTint = parseColor(adjust(backdrop, saturation, 1.08));
-
-  const topReflex = light * pct(variables["--code-container-top-reflex"]);
-  const darkRgb = parseColor(glassDark);
-  const lightRgb = parseColor(glassLight);
+  const rgba = (hex: string, alphaPercent: number) => {
+    const c = parseColor(hex);
+    return { r: c.r, g: c.g, b: c.b, a: clamp01((alphaPercent / 100) * c.a) };
+  };
 
   const paint: ThemePaint = {
-    frameBase: makeLinearGradient(135, [
-      stop(0, variables["--bg-glow-light"]),
-      stop(0.38, variables["--bg"]),
-      stop(0.72, variables["--bg-glow-rose"]),
-      stop(1, variables["--bg-glow-warm"]),
-    ]),
-    frameGlows: [
-      glow(16, 18, variables["--bg-glow-warm"], 72, 22, 50),
-      glow(50, 48, variables["--bg-glow-violet"], 62, 18, 46),
-      glow(78, 22, variables["--bg-glow-rose"], 76, 20, 52),
-      glow(10, 82, variables["--bg-glow-light"], 74, 16, 42),
-    ],
+    theme,
+    backdrop: getBackdropGradients(theme),
     grainOpacity: Number.parseFloat(variables["--bg-noise-opacity"]),
-    cardBorder: makeLinearGradient(45, [
-      stop(0, glassLight, pct(variables["--code-container-border-start"])),
-      stop(0.22, glassLight, 40),
-      stop(0.38, glassDark, 16),
-      stop(0.62, glass, 48),
-      stop(0.78, glassDark, 11),
-      stop(1, glassLight, pct(variables["--code-container-border-end"])),
+    paneSaturation: 0.5 + pct(variables["--glass-saturation"]) / 200,
+    paneBrightness: Number.parseFloat(variables["--glass-pane-brightness"]),
+    pane: makeLinearGradient(145, [
+      makeStop(0, variables["--code-container-bg"], pct(variables["--code-container-fill-start"])),
+      makeStop(1, variables["--code-container-bg"], pct(variables["--code-container-fill-mid"])),
     ]),
-    cardFillTint,
-    cardFill: makeLinearGradient(145, [
-      stop(0, variables["--code-container-bg"], pct(variables["--code-container-fill-start"])),
-      stop(0.46, glass, pct(variables["--code-container-fill-mid"])),
-      stop(1, glassLight, pct(variables["--code-container-shine"])),
-    ]),
-    cardGlows: [
-      glow(50, 100, glassDark, dark * 9, 0, 48),
-      glow(82, 0, glassLight, topReflex, 18, 44),
-    ],
-    cardOverlayOpacity: Number.parseFloat(variables["--code-container-overlay-opacity"]),
-    cardOverlayLinear: makeLinearGradient(115, [
-      stop(0, glassLight, light * 34),
-      stop(0.28, glassLight, 0),
-      stop(0.7, glassDark, 0),
-      stop(1, glassDark, dark * 6),
-    ]),
-    cardOverlayRadial: glow(82, 88, variables["--bg-glow-rose"], 14, 0, 44),
-    cardHairline: {
-      r: lightRgb.r,
-      g: lightRgb.g,
-      b: lightRgb.b,
-      a: clamp01(((light * 14) / 100) * lightRgb.a),
+    paneSheen: {
+      px: 0.12,
+      py: 0,
+      stops: [
+        makeStop(0, glassLight, light * pct(variables["--code-container-top-reflex"])),
+        makeStop(0.62, glassLight, 0),
+      ],
     },
     shadows: [
-      // Painted back-to-front: broad ambient shadow then tight contact shadow.
-      {
-        dx: 0,
-        dy: 18,
-        sigma: 23,
-        r: darkRgb.r,
-        g: darkRgb.g,
-        b: darkRgb.b,
-        a: clamp01(((dark * 18) / 100) * darkRgb.a),
-      },
-      {
-        dx: 0,
-        dy: 1,
-        sigma: 3,
-        r: darkRgb.r,
-        g: darkRgb.g,
-        b: darkRgb.b,
-        a: clamp01(((dark * 10) / 100) * darkRgb.a),
-      },
+      // Broad ambient shadow, then a tighter one that seats the card, then the contact line.
+      { dx: 0, dy: 28, sigma: 30, ...rgba(glassDark, dark * 20) },
+      { dx: 0, dy: 8, sigma: 9, ...rgba(glassDark, dark * 10) },
+      { dx: 0, dy: 1, sigma: 1.5, ...rgba(glassDark, dark * 10) },
     ],
-    insetHighlights: [
-      {
-        dx: -3,
-        dy: -2,
-        spread: -2,
-        r: lightRgb.r,
-        g: lightRgb.g,
-        b: lightRgb.b,
-        a: clamp01(((light * 78) / 100) * lightRgb.a),
-      },
-      {
-        dx: 2,
-        dy: 3,
-        spread: -2,
-        r: lightRgb.r,
-        g: lightRgb.g,
-        b: lightRgb.b,
-        a: clamp01(((light * 92) / 100) * lightRgb.a),
-      },
+    paneShades: [
+      { side: "top", ...rgba(glassDark, paneShade.dark * 100) },
+      { side: "bottom", ...rgba(glassLight, paneShade.light * 100) },
     ],
     codeForeground: variables["--text-h"],
   };
@@ -246,79 +134,14 @@ export function sdRoundedRect(
   return Math.hypot(ox, oy) + (inside < 0 ? inside : 0) - r;
 }
 
-/** Evaluates a CSS linear gradient with premultiplied-alpha stop interpolation into `out` [r,g,b,a]. */
-export function evalLinearGradient(
-  grad: LinearGradientSpec,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  out: Float32Array,
-): void {
-  const { dx, dy, stops } = grad;
-  const len = Math.abs(width * dx) + Math.abs(height * dy);
-  let t = len > 0 ? ((x - width * 0.5) * dx + (y - height * 0.5) * dy) / len + 0.5 : 0;
-  if (t <= 0) {
-    t = 0;
-  } else if (t >= 1) {
-    t = 1;
+/** CSS `saturate()` then `brightness()` on the colour in `out`, using the filter spec's weights. */
+export function applyGlassFilter(out: Float32Array, saturation: number, brightness: number): void {
+  const grey = (0.213 * out[0] + 0.715 * out[1] + 0.072 * out[2]) * (1 - saturation);
+  for (let i = 0; i < 3; i += 1) {
+    // Browsers clamp between the two filters, so do the same.
+    const saturated = Math.min(255, Math.max(0, grey + out[i] * saturation));
+    out[i] = Math.min(255, saturated * brightness);
   }
-
-  let index = 0;
-  while (index < stops.length - 2 && t > stops[index + 1].pos) {
-    index += 1;
-  }
-  const s0 = stops[index];
-  const s1 = stops[index + 1];
-  const span = s1.pos - s0.pos;
-  const f = span > 0 ? clamp01((t - s0.pos) / span) : 0;
-
-  const a0 = s0.a;
-  const a1 = s1.a;
-  const a = a0 + (a1 - a0) * f;
-  if (a <= 1e-6) {
-    out[0] = 0;
-    out[1] = 0;
-    out[2] = 0;
-    out[3] = 0;
-    return;
-  }
-
-  out[0] = (s0.r * a0 + (s1.r * a1 - s0.r * a0) * f) / a;
-  out[1] = (s0.g * a0 + (s1.g * a1 - s0.g * a0) * f) / a;
-  out[2] = (s0.b * a0 + (s1.b * a1 - s0.b * a0) * f) / a;
-  out[3] = a;
-}
-
-/** Evaluates a CSS `radial-gradient(circle at px% py%, ...)` (farthest-corner) into `out` [r,g,b,a]. */
-export function evalRadialGlow(
-  glow: RadialGlowSpec,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  out: Float32Array,
-): void {
-  const cx = glow.px * width;
-  const cy = glow.py * height;
-  const rx = cx > width - cx ? cx : width - cx;
-  const ry = cy > height - cy ? cy : height - cy;
-  const maxR = Math.hypot(rx, ry);
-  const d = maxR > 0 ? Math.hypot(x - cx, y - cy) / maxR : 0;
-
-  let a: number;
-  if (d <= glow.from) {
-    a = glow.strength;
-  } else if (d >= glow.to) {
-    a = 0;
-  } else {
-    a = glow.strength * (1 - (d - glow.from) / (glow.to - glow.from));
-  }
-
-  out[0] = glow.r;
-  out[1] = glow.g;
-  out[2] = glow.b;
-  out[3] = a;
 }
 
 export type Shadow9Slice = {
@@ -436,32 +259,8 @@ export function getShadow9Slice(radius: number, sigma: number): Shadow9Slice {
   return slice;
 }
 
-export function sampleShadow9Slice(
-  slice: Shadow9Slice,
-  px: number,
-  py: number,
-  rx: number,
-  ry: number,
-  rw: number,
-  rh: number,
-): number {
-  const { buf, side, pad, half } = slice;
-  const dxL = px - rx;
-  const dxR = rx + rw - px;
-  if (dxL < -pad || dxR < -pad) {
-    return 0;
-  }
-
-  const dyT = py - ry;
-  const dyB = ry + rh - py;
-  if (dyT < -pad || dyB < -pad) {
-    return 0;
-  }
-
-  const innerCorner = half - pad;
-  const sx = dxL < innerCorner ? dxL + pad : dxR < innerCorner ? side - pad - dxR : half;
-  const sy = dyT < innerCorner ? dyT + pad : dyB < innerCorner ? side - pad - dyB : half;
-
+/** Bilinear lookup at patch coordinates measured from its top-left corner. */
+function samplePatch({ buf, side }: Shadow9Slice, sx: number, sy: number): number {
   const fx = sx - 0.5;
   const fy = sy - 0.5;
   const x0 = Math.max(0, Math.min(side - 2, fx | 0));
@@ -472,4 +271,41 @@ export function sampleShadow9Slice(
   const v0 = buf[i00] + (buf[i00 + 1] - buf[i00]) * tx;
   const v1 = buf[i00 + side] + (buf[i00 + side + 1] - buf[i00 + side]) * tx;
   return v0 + (v1 - v0) * ty;
+}
+
+export function sampleShadow9Slice(
+  slice: Shadow9Slice,
+  px: number,
+  py: number,
+  rx: number,
+  ry: number,
+  rw: number,
+  rh: number,
+): number {
+  const { pad, half } = slice;
+  const dxL = px - rx;
+  const dxR = rx + rw - px;
+  const dyT = py - ry;
+  const dyB = ry + rh - py;
+  if (dxL < -pad || dxR < -pad || dyT < -pad || dyB < -pad) {
+    return 0;
+  }
+
+  // The patch is symmetric, so only the distance to the nearer edge of each axis matters.
+  const nearX = Math.min(half, Math.min(dxL, dxR) + pad);
+  const nearY = Math.min(half, Math.min(dyT, dyB) + pad);
+  const farX = Math.min(half, Math.max(dxL, dxR) + pad);
+  const farY = Math.min(half, Math.max(dyT, dyB) + pad);
+  const near = samplePatch(slice, nearX, nearY);
+  if (farX === half && farY === half) {
+    return near;
+  }
+
+  // A card smaller than the blur's reach feels both of its opposite edges at once. Blurring is
+  // linear, so each far edge takes away exactly what it would remove on its own.
+  const lossY =
+    farY === half ? 0 : samplePatch(slice, nearX, half) - samplePatch(slice, nearX, farY);
+  const lossX =
+    farX === half ? 0 : samplePatch(slice, half, nearY) - samplePatch(slice, farX, nearY);
+  return Math.max(0, near - lossX - lossY);
 }

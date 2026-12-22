@@ -47,16 +47,24 @@ function makeChunk(type: string, data: Buffer): Buffer {
   return chunk;
 }
 
-function buildIhdr(width: number, height: number): Buffer {
+/** PNG colour types: opaque 24-bit RGB, and RGB with alpha. */
+const rgb = 2;
+const rgba = 6;
+
+function buildIhdr(width: number, height: number, colorType: number): Buffer {
   const ihdr = Buffer.allocUnsafe(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
   ihdr[8] = 8; // 8-bit depth
-  ihdr[9] = 2; // Color type 2: opaque 24-bit RGB
+  ihdr[9] = colorType;
   ihdr[10] = 0; // Deflate compression
   ihdr[11] = 0; // Adaptive filtering
   ihdr[12] = 0; // No interlace
   return makeChunk("IHDR", ihdr);
+}
+
+function assemblePng(ihdrChunk: Buffer, idatPayload: Buffer): Buffer {
+  return Buffer.concat([pngSignature, ihdrChunk, makeChunk("IDAT", idatPayload), iendChunk]);
 }
 
 /**
@@ -73,7 +81,15 @@ export async function encodeRgbScanlinesToPng(
   level = 2,
 ): Promise<Buffer> {
   const idatPayload = await deflateAsync(scanlines, { level });
-  const ihdrChunk = buildIhdr(width, height);
-  const idatChunk = makeChunk("IDAT", idatPayload);
-  return Buffer.concat([pngSignature, ihdrChunk, idatChunk, iendChunk]);
+  return assemblePng(buildIhdr(width, height, rgb), idatPayload);
+}
+
+/** Encodes straight-alpha RGBA pixels, for small images embedded in an SVG. */
+export function encodeRgbaToPng(pixels: Uint8ClampedArray, width: number, height: number): Buffer {
+  const rowBytes = width * 4;
+  const scanlines = Buffer.alloc((rowBytes + 1) * height);
+  for (let y = 0; y < height; y += 1) {
+    scanlines.set(pixels.subarray(y * rowBytes, (y + 1) * rowBytes), y * (rowBytes + 1) + 1);
+  }
+  return assemblePng(buildIhdr(width, height, rgba), zlib.deflateSync(scanlines));
 }

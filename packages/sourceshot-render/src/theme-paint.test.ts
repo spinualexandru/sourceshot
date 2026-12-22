@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { themeOptions } from "@sourceshot/core";
 import {
-  evalLinearGradient,
-  evalRadialGlow,
   getShadow9Slice,
   resolveThemePaint,
   sampleShadow9Slice,
@@ -14,19 +12,10 @@ describe("theme-paint", () => {
     "resolves finite structured paint parameters for %s",
     (theme) => {
       const paint = resolveThemePaint(theme);
-      expect(paint.frameBase.stops.length).toBeGreaterThanOrEqual(4);
-      expect(paint.frameGlows).toHaveLength(4);
-      expect(paint.cardGlows).toHaveLength(2);
-      expect(paint.shadows).toHaveLength(2);
-      expect(paint.insetHighlights).toHaveLength(2);
+      expect(paint.shadows).toHaveLength(3);
+      expect(paint.paneShades).toHaveLength(2);
+      expect(paint.paneSaturation).toBeGreaterThan(0);
       expect(paint.grainOpacity).toBeGreaterThan(0);
-
-      const sample = new Float32Array(4);
-      evalLinearGradient(paint.frameBase, 100, 100, 800, 600, sample);
-      expect(sample[3]).toBeCloseTo(1, 3);
-      evalRadialGlow(paint.frameGlows[0], 100, 100, 800, 600, sample);
-      expect(sample[3]).toBeGreaterThanOrEqual(0);
-      expect(sample[3]).toBeLessThanOrEqual(1);
     },
   );
 
@@ -45,5 +34,20 @@ describe("theme-paint", () => {
     expect(edge).toBeGreaterThan(0.4);
     expect(edge).toBeLessThan(0.6);
     expect(farOutside).toBeLessThan(0.05);
+  });
+
+  it("fades smoothly to nothing around a rectangle shorter than the blur", () => {
+    // A one-line card is about 125px tall, well under the ambient shadow's reach.
+    const slice = getShadow9Slice(32, 30);
+    const column = Array.from({ length: 401 }, (_, y) =>
+      sampleShadow9Slice(slice, 300, y, 40, 140, 520, 121),
+    );
+    const steps = column.slice(1).map((value, i) => Math.abs(value - column[i]));
+
+    expect(Math.max(...steps)).toBeLessThan(0.02);
+    expect(column[200]).toBeCloseTo(column[201], 2);
+    expect(column[150]).toBeCloseTo(column[251], 2);
+    expect(column[0]).toBeLessThan(0.01);
+    expect(column[400]).toBeLessThan(0.01);
   });
 });

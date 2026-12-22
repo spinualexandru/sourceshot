@@ -13,7 +13,7 @@ export const minSnapshotHeight = 220;
 export const minCardWidth = 520;
 export const maxCardWidth = 1126;
 
-export const cardBorderRadius = 32;
+export const cardBorderRadius = 40;
 export const cardBorderWidth = 6;
 export const cardPadding = 24;
 

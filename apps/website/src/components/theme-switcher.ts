@@ -1,6 +1,7 @@
 import { LitElement, css, html } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { type AppTheme, defaultTheme, themeOptions } from "@sourceshot/core";
+import "./glass-rim.ts";
 import "./tool-dropdown.ts";
 
 @customElement("theme-switcher")
@@ -14,33 +15,28 @@ export class ThemeSwitcher extends LitElement {
       display: flex;
       box-sizing: border-box;
       padding: 8px;
-      border-radius: 999px;
+      /* Half the closed height, so the pill keeps its corners while it opens into a panel. */
+      border-radius: 32px;
       background-color: color-mix(in srgb, var(--glass) 18%, transparent);
       backdrop-filter: blur(12px) saturate(var(--glass-saturation));
       -webkit-backdrop-filter: blur(12px) saturate(var(--glass-saturation));
+      transition:
+        background-color 200ms ease,
+        backdrop-filter 200ms ease;
       box-shadow:
-        inset 0 0 0 1px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 14%), transparent),
-        inset 1.8px 3px 0 -2px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 88%), transparent),
-        inset -2px -2px 0 -2px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 76%), transparent),
-        inset -3px -8px 1px -6px
-          color-mix(in srgb, var(--glass-light) calc(var(--glass-reflex-light) * 58%), transparent),
-        inset -0.3px -1px 4px 0
-          color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 12%), transparent),
-        inset -1.5px 2.5px 0 -2px
-          color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 20%), transparent),
-        inset 0 3px 4px -2px
-          color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 20%), transparent),
-        inset 2px -6.5px 1px -4px
-          color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 10%), transparent),
         0 1px 5px 0
           color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 10%), transparent),
         0 18px 44px 0
           color-mix(in srgb, var(--glass-dark) calc(var(--glass-reflex-dark) * 16%), transparent);
       font: inherit;
       color: inherit;
+    }
+
+    /* Open, it lies over the page's title and the card, so it frosts harder. */
+    :host([open]) {
+      background-color: color-mix(in srgb, var(--glass) 62%, transparent);
+      backdrop-filter: blur(28px) saturate(var(--glass-saturation));
+      -webkit-backdrop-filter: blur(28px) saturate(var(--glass-saturation));
     }
 
     @media (max-width: 560px) {
@@ -51,7 +47,7 @@ export class ThemeSwitcher extends LitElement {
     }
   `;
 
-  @property({ type: Boolean })
+  @property({ type: Boolean, reflect: true })
   open = false;
 
   @property({ type: String, attribute: "selected-theme" })
@@ -59,6 +55,7 @@ export class ThemeSwitcher extends LitElement {
 
   protected override render() {
     return html`
+      <glass-rim bevel="8"></glass-rim>
       <tool-dropdown
         button-class-name="theme-switcher__button"
         dropdown-name="theme"

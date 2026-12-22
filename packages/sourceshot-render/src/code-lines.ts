@@ -23,7 +23,7 @@ export function charWidth(codePoint: number) {
 }
 
 /**
- * Expands tabs to spaces ourselves rather than relying on satori's `tabSize`, so the
+ * Expands tabs to spaces ourselves rather than leaving them to a text renderer, so the
  * measured column count and the rendered text can never disagree.
  *
  * `visible` is the column after the last non-whitespace character, which is what the

@@ -1,10 +1,22 @@
 import {
+  type ColorGrid,
+  type GlassPainter,
+  type Rgba,
+  blendOverOpaque,
   cardBorderRadius,
   cardBorderWidth,
   cardPadding,
   codeLineHeight,
+  createBackdropGrid,
+  createGlassPainter,
+  createGrid,
   editorFontSize,
   editorPadding,
+  evalLinearGradient,
+  evalRadialGradient,
+  gridStep,
+  paneInset,
+  paneShade,
 } from "@sourceshot/core";
 import { codeCharAdvanceRatio } from "./fonts.ts";
 import {
@@ -17,10 +29,10 @@ import { grainTileSize } from "./grain.ts";
 import type { Layout } from "./layout-metrics.ts";
 import {
   type Shadow9Slice,
-  type ShadowSpec,
   type ThemePaint,
-  evalLinearGradient,
-  evalRadialGlow,
+  applyGlassFilter,
+  frostBlur,
+  frostMargin,
   getShadow9Slice,
   sampleShadow9Slice,
   sdRoundedRect,
@@ -48,94 +60,75 @@ export type CompositeResult = {
   outHeight: number;
 };
 
-type CompiledShadow = ShadowSpec & { slice: Shadow9Slice };
+/** A blurred rounded rectangle, placed relative to the card and tinted. */
+type CompiledShadow = {
+  slice: Shadow9Slice;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+};
 
-type MarginProfile = {
-  pxStart: number;
-  count: number;
-  covOuter: Float32Array;
-  covInner: Float32Array;
-  hairA: Float32Array;
-  shadowR: Float32Array;
-  shadowG: Float32Array;
-  shadowB: Float32Array;
-  shadowInv: Float32Array;
-  insetR: Float32Array;
-  insetG: Float32Array;
-  insetB: Float32Array;
-  insetInv: Float32Array;
-  frameGx: Int32Array;
-  frameTx: Float32Array;
-  cardGx: Int32Array;
-  cardTx: Float32Array;
-  grainX: Int32Array;
+/** One scanline of a `ColorGrid`, already interpolated vertically. */
+type GridRow = { r: Float32Array; g: Float32Array; b: Float32Array };
+
+/** Everything about a pixel's place in the card that does not depend on the theme's fields. */
+type Shade = {
+  /** Coverage of the card itself. */
+  card: number;
+  /** Premultiplied drop shadow and what it leaves of the frame. */
+  shadow: Float32Array;
 };
 
 type RenderContext = {
   out: Uint8Array;
   stride: number;
   PW: number;
-  PH: number;
   scale: number;
   invScale: number;
   cardX: number;
   cardY: number;
   cardW: number;
   cardH: number;
-  cardCx: number;
-  cardCy: number;
-  cardHx: number;
-  cardHy: number;
-  innerX: number;
-  innerY: number;
-  innerW: number;
-  innerH: number;
-  innerR: number;
-  innerHx: number;
-  innerHy: number;
-  gw: number;
-  gh: number;
-  frameGrid: Float32Array;
-  cgw: number;
-  cgh: number;
-  cardGrid: Float32Array;
-  compiledShadows: readonly CompiledShadow[];
-  shadowRegionTopCss: number;
-  shadowRegionBotCss: number;
+  frameGrid: ColorGrid;
+  paneGrid: ColorGrid;
+  frameRow: GridRow;
+  paneRow: GridRow;
+  dropShadows: readonly CompiledShadow[];
+  glass: GlassPainter;
+  shadowTopCss: number;
+  shadowBotCss: number;
   hasGrain: boolean;
   grainVal: Float32Array;
   grainAlp: Float32Array;
-  hasFastBand: boolean;
-  fastInteriorTop: number;
-  fastInteriorBot: number;
-  fastInteriorLeft: number;
-  straightInnerLeftPx: number;
-  straightInnerRightPx: number;
-  leftProf: MarginProfile | undefined;
-  rightProf: MarginProfile | undefined;
+  /** Rows between these are identical apart from the gradients, so `columnShades` covers them. */
+  bandTop: number;
+  bandBot: number;
+  /** Device-pixel box where only the pane's own gradient is visible. */
+  paneLeft: number;
+  paneRight: number;
+  paneTop: number;
+  paneBot: number;
+  columnShades: readonly (Shade | undefined)[];
   spanCount: number;
   spanLens: Int32Array;
   spanGx: Int32Array;
   spanT0: Float32Array;
   spanDt: Float32Array;
-  rowFrameR: Float32Array;
-  rowFrameG: Float32Array;
-  rowFrameB: Float32Array;
-  rowCardR: Float32Array;
-  rowCardG: Float32Array;
-  rowCardB: Float32Array;
-  fullFrameGx: Int32Array;
-  fullFrameTx: Float32Array;
-  fullCardGx: Int32Array;
-  fullCardTx: Float32Array;
-  fullGrainX: Int32Array;
-  paint: ThemePaint;
-  borderC: Float32Array;
+  frameGx: Int32Array;
+  frameTx: Float32Array;
+  cardGx: Int32Array;
+  cardTx: Float32Array;
+  grainX: Int32Array;
+  scratch: Shade;
   pixC: Float32Array;
-  cardC: Float32Array;
+  tmpC: Float32Array;
 };
 
-const gradientGridStep = 16;
 const yieldRowChunk = 512;
 const codeBaselineCss = 16.0;
 const emptyFloat32 = new Float32Array(0);
@@ -144,64 +137,71 @@ function clamp01(value: number): number {
   return value < 0 ? 0 : value > 1 ? 1 : value;
 }
 
+/** Strength of the pane's shading at a distance from its edge. */
+function evalPaneFalloff(depth: number): number {
+  const { falloff } = paneShade;
+  for (let i = 1; i < falloff.length; i += 1) {
+    const [from, start] = falloff[i - 1];
+    const [to, end] = falloff[i];
+    if (depth <= to) {
+      return start + (end - start) * clamp01((depth - from) / (to - from));
+    }
+  }
+  return 0;
+}
+
 function yieldImmediate(): Promise<void> {
   return new Promise((resolve) => {
     setImmediate(resolve);
   });
 }
 
-function blendOverOpaque(dst: Float32Array, src: Float32Array): void {
-  const a = src[3];
-  if (a <= 0) {
-    return;
-  }
-  const inv = 1 - a;
-  dst[0] = src[0] * a + dst[0] * inv;
-  dst[1] = src[1] * a + dst[1] * inv;
-  dst[2] = src[2] * a + dst[2] * inv;
+/** Gaussian-blurs a grid whose edges are far enough out for their falloff not to matter. */
+function blurGrid({ data, w, h }: ColorGrid, sigma: number): ColorGrid {
+  const reach = Math.ceil((sigma * 3) / gridStep);
+  const weights = Array.from({ length: reach * 2 + 1 }, (_, i) =>
+    Math.exp(-0.5 * (((i - reach) * gridStep) / sigma) ** 2),
+  );
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+
+  const pass = (src: Float32Array, count: number, stride: number, lines: number, next: number) => {
+    const dst = new Float32Array(src.length);
+    for (let line = 0; line < lines; line += 1) {
+      for (let i = 0; i < count; i += 1) {
+        const to = line * next + i * stride;
+        for (let k = -reach; k <= reach; k += 1) {
+          const from = line * next + Math.min(count - 1, Math.max(0, i + k)) * stride;
+          const weight = weights[k + reach] / total;
+          dst[to] += src[from] * weight;
+          dst[to + 1] += src[from + 1] * weight;
+          dst[to + 2] += src[from + 2] * weight;
+        }
+      }
+    }
+    return dst;
+  };
+
+  const rows = pass(data, w, 3, h, w * 3);
+  return { data: pass(rows, h, w * 3, w, 3), w, h };
 }
 
-function blendOverAlpha(dst: Float32Array, src: Float32Array): void {
-  const sa = src[3];
-  if (sa <= 0) {
-    return;
-  }
-  const da = dst[3];
-  const outA = sa + da * (1 - sa);
-  if (outA <= 1e-6) {
-    return;
-  }
-  const inv = da * (1 - sa);
-  dst[0] = (src[0] * sa + dst[0] * inv) / outA;
-  dst[1] = (src[1] * sa + dst[1] * inv) / outA;
-  dst[2] = (src[2] * sa + dst[2] * inv) / outA;
-  dst[3] = outA;
+function createGridRow({ w }: ColorGrid): GridRow {
+  return { r: new Float32Array(w), g: new Float32Array(w), b: new Float32Array(w) };
 }
 
-function sampleRow1D(
-  rowR: Float32Array,
-  rowG: Float32Array,
-  rowB: Float32Array,
-  gx: number,
-  tx: number,
-  out: Float32Array,
-): void {
+function sampleRow1D({ r, g, b }: GridRow, gx: number, tx: number, out: Float32Array): void {
   const invTx = 1 - tx;
-  out[0] = rowR[gx] * invTx + rowR[gx + 1] * tx;
-  out[1] = rowG[gx] * invTx + rowG[gx + 1] * tx;
-  out[2] = rowB[gx] * invTx + rowB[gx + 1] * tx;
+  out[0] = r[gx] * invTx + r[gx + 1] * tx;
+  out[1] = g[gx] * invTx + g[gx + 1] * tx;
+  out[2] = b[gx] * invTx + b[gx + 1] * tx;
 }
 
 function blendGridRow(
-  grid: Float32Array,
-  gW: number,
-  gH: number,
+  { data: grid, w: gW, h: gH }: ColorGrid,
   localY: number,
-  rowR: Float32Array,
-  rowG: Float32Array,
-  rowB: Float32Array,
+  { r: rowR, g: rowG, b: rowB }: GridRow,
 ): void {
-  const fy = localY / gradientGridStep;
+  const fy = localY / gridStep;
   let gy = fy | 0;
   if (gy >= gH - 1) {
     gy = gH - 2;
@@ -223,133 +223,92 @@ function blendGridRow(
   }
 }
 
-function renderMarginBand(
-  ctx: RenderContext,
-  prof: MarginProfile,
-  cssY: number,
-  rowOff: number,
-  grainRowOff: number,
-): void {
-  const {
-    out,
-    invScale,
-    cardX,
-    cardY,
-    cardW,
-    cardH,
-    hasGrain,
-    grainVal,
-    grainAlp,
-    rowFrameR,
-    rowFrameG,
-    rowFrameB,
-    rowCardR,
-    rowCardG,
-    rowCardB,
-    paint,
-    borderC,
-    pixC,
-    cardC,
-  } = ctx;
-  const {
-    pxStart,
-    count,
-    covOuter,
-    covInner,
-    hairA,
-    shadowR,
-    shadowG,
-    shadowB,
-    shadowInv,
-    insetR,
-    insetG,
-    insetB,
-    insetInv,
-    frameGx,
-    frameTx,
-    cardGx,
-    cardTx,
-    grainX,
-  } = prof;
-  const hairR = paint.cardHairline.r;
-  const hairG = paint.cardHairline.g;
-  const hairB = paint.cardHairline.b;
+function createShade(): Shade {
+  return {
+    card: 0,
+    shadow: new Float32Array([0, 0, 0, 1]),
+  };
+}
 
-  let dst = rowOff + 1 + pxStart * 3;
-  for (let i = 0; i < count; i += 1, dst += 3) {
-    const ci = covInner[i];
-    if (ci >= 1) {
-      sampleRow1D(rowCardR, rowCardG, rowCardB, cardGx[i], cardTx[i], cardC);
-      const ha = hairA[i];
-      if (ha > 0) {
-        const inv = 1 - ha;
-        cardC[0] = hairR * ha + cardC[0] * inv;
-        cardC[1] = hairG * ha + cardC[1] * inv;
-        cardC[2] = hairB * ha + cardC[2] * inv;
-      }
-      out[dst] = (cardC[0] + 0.5) | 0;
-      out[dst + 1] = (cardC[1] + 0.5) | 0;
-      out[dst + 2] = (cardC[2] + 0.5) | 0;
-      continue;
-    }
-
-    sampleRow1D(rowFrameR, rowFrameG, rowFrameB, frameGx[i], frameTx[i], pixC);
-    if (hasGrain) {
-      const gIdx = grainRowOff + grainX[i];
-      const ga = grainAlp[gIdx];
-      if (ga > 0) {
-        const gv = grainVal[gIdx];
-        const inv = 1 - ga;
-        pixC[0] = gv * ga + pixC[0] * inv;
-        pixC[1] = gv * ga + pixC[1] * inv;
-        pixC[2] = gv * ga + pixC[2] * inv;
-      }
-    }
-
-    const sinv = shadowInv[i];
-    if (sinv < 1) {
-      pixC[0] = shadowR[i] + pixC[0] * sinv;
-      pixC[1] = shadowG[i] + pixC[1] * sinv;
-      pixC[2] = shadowB[i] + pixC[2] * sinv;
-    }
-
-    const co = covOuter[i];
-    if (co > 0) {
-      const cssX = (pxStart + i + 0.5) * invScale;
-      evalLinearGradient(paint.cardBorder, cssX - cardX, cssY - cardY, cardW, cardH, borderC);
-      const ba = borderC[3] * co;
-      if (ba > 0) {
-        const inv = 1 - ba;
-        pixC[0] = borderC[0] * ba + pixC[0] * inv;
-        pixC[1] = borderC[1] * ba + pixC[1] * inv;
-        pixC[2] = borderC[2] * ba + pixC[2] * inv;
-      }
-      const iinv = insetInv[i];
-      if (iinv < 1) {
-        pixC[0] = insetR[i] + pixC[0] * iinv;
-        pixC[1] = insetG[i] + pixC[1] * iinv;
-        pixC[2] = insetB[i] + pixC[2] * iinv;
-      }
-      if (ci > 0) {
-        sampleRow1D(rowCardR, rowCardG, rowCardB, cardGx[i], cardTx[i], cardC);
-        const ha = hairA[i];
-        if (ha > 0) {
-          const inv = 1 - ha;
-          cardC[0] = hairR * ha + cardC[0] * inv;
-          cardC[1] = hairG * ha + cardC[1] * inv;
-          cardC[2] = hairB * ha + cardC[2] * inv;
-        }
-        const inv = 1 - ci;
-        pixC[0] = cardC[0] * ci + pixC[0] * inv;
-        pixC[1] = cardC[1] * ci + pixC[1] * inv;
-        pixC[2] = cardC[2] * ci + pixC[2] * inv;
-      }
-    }
-
-    out[dst] = (pixC[0] + 0.5) | 0;
-    out[dst + 1] = (pixC[1] + 0.5) | 0;
-    out[dst + 2] = (pixC[2] + 0.5) | 0;
+/** Accumulates a premultiplied layer: [r, g, b, remaining transmission]. */
+function addLayer(layer: Float32Array, shadow: Omit<Rgba, "a">, alpha: number): void {
+  if (alpha <= 0.0005) {
+    return;
   }
+  const inv = 1 - alpha;
+  layer[0] = shadow.r * alpha + layer[0] * inv;
+  layer[1] = shadow.g * alpha + layer[1] * inv;
+  layer[2] = shadow.b * alpha + layer[2] * inv;
+  layer[3] *= inv;
+}
+
+function sampleShadow(s: CompiledShadow, x: number, y: number): number {
+  return sampleShadow9Slice(s.slice, x, y, s.x, s.y, s.w, s.h);
+}
+
+function computeShade(ctx: RenderContext, x: number, y: number, shade: Shade): void {
+  const { cardX, cardY, cardW, cardH, scale } = ctx;
+  const { shadow } = shade;
+  const hx = cardW * 0.5;
+  const hy = cardH * 0.5;
+  const sd = sdRoundedRect(x, y, cardX + hx, cardY + hy, hx, hy, cardBorderRadius);
+
+  shade.card = clamp01(0.5 - sd * scale);
+  shadow[0] = shadow[1] = shadow[2] = 0;
+  shadow[3] = 1;
+
+  if (shade.card < 1) {
+    // Shadows stop at the card, which would otherwise darken the glass above them.
+    for (const s of ctx.dropShadows) {
+      addLayer(shadow, s, sampleShadow(s, x, y) * s.a);
+    }
+  }
+}
+
+function paintShadedPixel(
+  ctx: RenderContext,
+  shade: Shade,
+  px: number,
+  cssX: number,
+  cssY: number,
+  grainRowOff: number,
+  dst: number,
+): void {
+  const { out, pixC, tmpC } = ctx;
+  const { card } = shade;
+
+  if (card < 1) {
+    sampleRow1D(ctx.frameRow, ctx.frameGx[px], ctx.frameTx[px], pixC);
+    if (ctx.hasGrain) {
+      const gIdx = grainRowOff + ctx.grainX[px];
+      const ga = ctx.grainAlp[gIdx];
+      const gv = ctx.grainVal[gIdx] * ga;
+      const inv = 1 - ga;
+      pixC[0] = gv + pixC[0] * inv;
+      pixC[1] = gv + pixC[1] * inv;
+      pixC[2] = gv + pixC[2] * inv;
+    }
+    const { shadow } = shade;
+    pixC[0] = shadow[0] + pixC[0] * shadow[3];
+    pixC[1] = shadow[1] + pixC[1] * shadow[3];
+    pixC[2] = shadow[2] + pixC[2] * shadow[3];
+  }
+
+  if (card > 0) {
+    if (card === 1) {
+      sampleRow1D(ctx.paneRow, ctx.cardGx[px], ctx.cardTx[px], pixC);
+    }
+    // The rim carries its own coverage and hides everything under it.
+    ctx.glass(cssX - ctx.cardX, cssY - ctx.cardY, tmpC);
+    const inv = 1 - tmpC[3];
+    pixC[0] = tmpC[0] + pixC[0] * inv;
+    pixC[1] = tmpC[1] + pixC[1] * inv;
+    pixC[2] = tmpC[2] + pixC[2] * inv;
+  }
+
+  out[dst] = (pixC[0] + 0.5) | 0;
+  out[dst + 1] = (pixC[1] + 0.5) | 0;
+  out[dst + 2] = (pixC[2] + 0.5) | 0;
 }
 
 function fillInteriorSpans(
@@ -360,9 +319,7 @@ function fillInteriorSpans(
   spanGx: Int32Array,
   spanT0: Float32Array,
   spanDt: Float32Array,
-  rowCardR: Float32Array,
-  rowCardG: Float32Array,
-  rowCardB: Float32Array,
+  { r: rowCardR, g: rowCardG, b: rowCardB }: GridRow,
 ): void {
   let dst = startDst;
   for (let s = 0; s < spanCount; s += 1) {
@@ -398,71 +355,8 @@ function fillInteriorSpans(
  * optimizes the pixel inner loops cleanly without async-generator context overhead.
  */
 function renderScanlineRange(ctx: RenderContext, pyStart: number, pyEnd: number): void {
-  const {
-    out,
-    stride,
-    PW,
-    scale,
-    invScale,
-    cardX,
-    cardY,
-    cardW,
-    cardH,
-    cardCx,
-    cardCy,
-    cardHx,
-    cardHy,
-    innerY,
-    innerH,
-    innerR,
-    innerHx,
-    innerHy,
-    gw,
-    gh,
-    frameGrid,
-    cgw,
-    cgh,
-    cardGrid,
-    compiledShadows,
-    shadowRegionTopCss,
-    shadowRegionBotCss,
-    hasGrain,
-    grainVal,
-    grainAlp,
-    hasFastBand,
-    fastInteriorTop,
-    fastInteriorBot,
-    fastInteriorLeft,
-    straightInnerLeftPx,
-    straightInnerRightPx,
-    leftProf,
-    rightProf,
-    spanCount,
-    spanLens,
-    spanGx,
-    spanT0,
-    spanDt,
-    rowFrameR,
-    rowFrameG,
-    rowFrameB,
-    rowCardR,
-    rowCardG,
-    rowCardB,
-    fullFrameGx,
-    fullFrameTx,
-    fullCardGx,
-    fullCardTx,
-    fullGrainX,
-    paint,
-    borderC,
-    pixC,
-    cardC,
-  } = ctx;
-
-  const hairR = paint.cardHairline.r;
-  const hairG = paint.cardHairline.g;
-  const hairB = paint.cardHairline.b;
-  const hairAlpha = paint.cardHairline.a;
+  const { out, stride, PW, invScale, cardY, cardH, columnShades, scratch } = ctx;
+  const { paneLeft, paneRight } = ctx;
 
   for (let py = pyStart; py < pyEnd; py += 1) {
     const rowOff = py * stride;
@@ -470,162 +364,47 @@ function renderScanlineRange(ctx: RenderContext, pyStart: number, pyEnd: number)
     const cssY = (py + 0.5) * invScale;
     const grainRowOff =
       ((((cssY | 0) % grainTileSize) + grainTileSize) % grainTileSize) * grainTileSize;
+    const inShadow = cssY >= ctx.shadowTopCss && cssY <= ctx.shadowBotCss;
+    const inBand = py >= ctx.bandTop && py < ctx.bandBot;
+    const inPane = py >= ctx.paneTop && py < ctx.paneBot && paneRight > paneLeft;
 
-    blendGridRow(frameGrid, gw, gh, cssY, rowFrameR, rowFrameG, rowFrameB);
-
-    if (hasFastBand && py >= fastInteriorTop && py < fastInteriorBot) {
-      blendGridRow(cardGrid, cgw, cgh, cssY - innerY, rowCardR, rowCardG, rowCardB);
-      renderMarginBand(ctx, leftProf!, cssY, rowOff, grainRowOff);
-      fillInteriorSpans(
-        out,
-        rowOff + 1 + fastInteriorLeft * 3,
-        spanCount,
-        spanLens,
-        spanGx,
-        spanT0,
-        spanDt,
-        rowCardR,
-        rowCardG,
-        rowCardB,
-      );
-      renderMarginBand(ctx, rightProf!, cssY, rowOff, grainRowOff);
-      continue;
+    blendGridRow(ctx.frameGrid, cssY, ctx.frameRow);
+    if (cssY >= cardY - 1 && cssY <= cardY + cardH + 1) {
+      blendGridRow(ctx.paneGrid, cssY - cardY, ctx.paneRow);
+    }
+    if (!inShadow) {
+      scratch.card = 0;
+      scratch.shadow.fill(0);
+      scratch.shadow[3] = 1;
     }
 
-    if (cssY < shadowRegionTopCss || cssY > shadowRegionBotCss) {
-      let dst = rowOff + 1;
-      for (let px = 0; px < PW; px += 1, dst += 3) {
-        sampleRow1D(rowFrameR, rowFrameG, rowFrameB, fullFrameGx[px], fullFrameTx[px], pixC);
-        if (hasGrain) {
-          const gIdx = grainRowOff + fullGrainX[px];
-          const ga = grainAlp[gIdx];
-          if (ga > 0) {
-            const gv = grainVal[gIdx];
-            const inv = 1 - ga;
-            pixC[0] = gv * ga + pixC[0] * inv;
-            pixC[1] = gv * ga + pixC[1] * inv;
-            pixC[2] = gv * ga + pixC[2] * inv;
-          }
-        }
-        out[dst] = (pixC[0] + 0.5) | 0;
-        out[dst + 1] = (pixC[1] + 0.5) | 0;
-        out[dst + 2] = (pixC[2] + 0.5) | 0;
-      }
-      continue;
-    }
-
-    const inCardY = cssY >= innerY - 2 && cssY <= innerY + innerH + 2;
-    const inInnerYNoHairline = cssY >= innerY + 2 && cssY <= innerY + innerH - 2;
-    if (inCardY) {
-      blendGridRow(cardGrid, cgw, cgh, cssY - innerY, rowCardR, rowCardG, rowCardB);
-    }
-
-    let dst = rowOff + 1;
-    for (let px = 0; px < PW; px += 1, dst += 3) {
-      if (inInnerYNoHairline && px >= straightInnerLeftPx && px < straightInnerRightPx) {
-        sampleRow1D(rowCardR, rowCardG, rowCardB, fullCardGx[px], fullCardTx[px], cardC);
-        out[dst] = (cardC[0] + 0.5) | 0;
-        out[dst + 1] = (cardC[1] + 0.5) | 0;
-        out[dst + 2] = (cardC[2] + 0.5) | 0;
+    let px = 0;
+    while (px < PW) {
+      if (inPane && px === paneLeft) {
+        fillInteriorSpans(
+          out,
+          rowOff + 1 + px * 3,
+          ctx.spanCount,
+          ctx.spanLens,
+          ctx.spanGx,
+          ctx.spanT0,
+          ctx.spanDt,
+          ctx.paneRow,
+        );
+        px = paneRight;
         continue;
       }
 
       const cssX = (px + 0.5) * invScale;
-      sampleRow1D(rowFrameR, rowFrameG, rowFrameB, fullFrameGx[px], fullFrameTx[px], pixC);
-      if (hasGrain) {
-        const gIdx = grainRowOff + fullGrainX[px];
-        const ga = grainAlp[gIdx];
-        if (ga > 0) {
-          const gv = grainVal[gIdx];
-          const inv = 1 - ga;
-          pixC[0] = gv * ga + pixC[0] * inv;
-          pixC[1] = gv * ga + pixC[1] * inv;
-          pixC[2] = gv * ga + pixC[2] * inv;
+      let shade = inBand ? columnShades[px] : undefined;
+      if (!shade) {
+        shade = scratch;
+        if (inShadow) {
+          computeShade(ctx, cssX, cssY, shade);
         }
       }
-
-      const sdOuter = sdRoundedRect(cssX, cssY, cardCx, cardCy, cardHx, cardHy, cardBorderRadius);
-      const covOuter = clamp01(0.5 - sdOuter * scale);
-
-      if (covOuter < 1) {
-        const outsideMask = 1 - covOuter;
-        for (let i = 0; i < compiledShadows.length; i += 1) {
-          const s = compiledShadows[i];
-          const sa =
-            sampleShadow9Slice(s.slice, cssX - s.dx, cssY - s.dy, cardX, cardY, cardW, cardH) *
-            s.a *
-            outsideMask;
-          if (sa > 0.0005) {
-            const inv = 1 - sa;
-            pixC[0] = s.r * sa + pixC[0] * inv;
-            pixC[1] = s.g * sa + pixC[1] * inv;
-            pixC[2] = s.b * sa + pixC[2] * inv;
-          }
-        }
-      }
-
-      if (covOuter > 0) {
-        const sdInner = sdRoundedRect(cssX, cssY, cardCx, cardCy, innerHx, innerHy, innerR);
-        const covInner = clamp01(0.5 - sdInner * scale);
-
-        if (covInner < 1) {
-          evalLinearGradient(paint.cardBorder, cssX - cardX, cssY - cardY, cardW, cardH, borderC);
-          const ba = borderC[3] * covOuter;
-          if (ba > 0) {
-            const inv = 1 - ba;
-            pixC[0] = borderC[0] * ba + pixC[0] * inv;
-            pixC[1] = borderC[1] * ba + pixC[1] * inv;
-            pixC[2] = borderC[2] * ba + pixC[2] * inv;
-          }
-          for (let i = 0; i < paint.insetHighlights.length; i += 1) {
-            const ih = paint.insetHighlights[i];
-            const sdCut = sdRoundedRect(
-              cssX - ih.dx,
-              cssY - ih.dy,
-              cardCx,
-              cardCy,
-              cardHx - ih.spread,
-              cardHy - ih.spread,
-              Math.max(0, cardBorderRadius - ih.spread),
-            );
-            const ia = covOuter * (1 - clamp01(0.5 - sdCut * scale)) * ih.a;
-            if (ia > 0.001) {
-              const inv = 1 - ia;
-              pixC[0] = ih.r * ia + pixC[0] * inv;
-              pixC[1] = ih.g * ia + pixC[1] * inv;
-              pixC[2] = ih.b * ia + pixC[2] * inv;
-            }
-          }
-        }
-
-        if (covInner > 0) {
-          sampleRow1D(rowCardR, rowCardG, rowCardB, fullCardGx[px], fullCardTx[px], cardC);
-          if (sdInner > -1.5) {
-            const ha =
-              (clamp01(0.5 - sdInner * scale) - clamp01(0.5 - (sdInner + 1) * scale)) * hairAlpha;
-            if (ha > 0) {
-              const inv = 1 - ha;
-              cardC[0] = hairR * ha + cardC[0] * inv;
-              cardC[1] = hairG * ha + cardC[1] * inv;
-              cardC[2] = hairB * ha + cardC[2] * inv;
-            }
-          }
-          if (covInner >= 1) {
-            pixC[0] = cardC[0];
-            pixC[1] = cardC[1];
-            pixC[2] = cardC[2];
-          } else {
-            const inv = 1 - covInner;
-            pixC[0] = cardC[0] * covInner + pixC[0] * inv;
-            pixC[1] = cardC[1] * covInner + pixC[1] * inv;
-            pixC[2] = cardC[2] * covInner + pixC[2] * inv;
-          }
-        }
-      }
-
-      out[dst] = (pixC[0] + 0.5) | 0;
-      out[dst + 1] = (pixC[1] + 0.5) | 0;
-      out[dst + 2] = (pixC[2] + 0.5) | 0;
+      paintShadedPixel(ctx, shade, px, cssX, cssY, grainRowOff, rowOff + 1 + px * 3);
+      px += 1;
     }
   }
 }
@@ -718,11 +497,23 @@ function blitPlacedGlyphs(
   }
 }
 
+/** Maps every device column onto a grid that starts at `originX`. */
+function mapColumns(PW: number, invScale: number, originX: number, { w }: ColorGrid) {
+  const index = new Int32Array(PW);
+  const fraction = new Float32Array(PW);
+  for (let px = 0; px < PW; px += 1) {
+    const fx = ((px + 0.5) * invScale - originX) / gridStep;
+    const gx = Math.max(0, Math.min(w - 2, Math.floor(fx)));
+    index[px] = gx;
+    fraction[px] = clamp01(fx - gx);
+  }
+  return { index, fraction };
+}
+
 /**
- * Directly renders a SourceShot snapshot (frame gradient, radial glows, film grain,
- * real Gaussian drop shadows, glass border with inset highlights, glass card fill,
- * hairline, and syntax-highlighted code glyphs) into a pre-filtered 24-bit RGB PNG
- * scanline buffer.
+ * Directly renders a SourceShot snapshot (folded backdrop, film grain,
+ * real Gaussian drop shadows, a refracting glass rim with lit edges, the frosted pane,
+ * and syntax-highlighted code glyphs) into a pre-filtered 24-bit RGB PNG scanline buffer.
  */
 export async function compositeSnapshot({
   layout,
@@ -748,89 +539,75 @@ export async function compositeSnapshot({
   const cardH = layout.cardHeight;
   const cardX = (W - cardW) * 0.5;
   const cardY = (H - cardH) * 0.5;
-  const cardCx = cardX + cardW * 0.5;
-  const cardCy = cardY + cardH * 0.5;
-  const cardHx = cardW * 0.5;
-  const cardHy = cardH * 0.5;
 
-  const innerX = cardX + cardBorderWidth;
-  const innerY = cardY + cardBorderWidth;
-  const innerW = Math.max(1, cardW - cardBorderWidth * 2);
-  const innerH = Math.max(1, cardH - cardBorderWidth * 2);
-  const innerR = Math.max(0, cardBorderRadius - cardBorderWidth);
-  const innerHx = innerW * 0.5;
-  const innerHy = innerH * 0.5;
-
-  // 1. Pre-evaluate smooth frame gradients (frameBase + 4 frameGlows) on a coarse grid.
-  const gw = Math.max(2, Math.ceil(W / gradientGridStep) + 1);
-  const gh = Math.max(2, Math.ceil(H / gradientGridStep) + 1);
-  const frameGrid = new Float32Array(gw * gh * 3);
+  // 1. Pre-evaluate the smooth fields on coarse grids: the frame and the frosted pane.
   const tmpC = new Float32Array(4);
-  const accC = new Float32Array(4);
+  const frameGrid = createBackdropGrid(paint.backdrop, W, H);
+  const glass = createGlassPainter({
+    theme: paint.theme,
+    width: cardW,
+    height: cardH,
+    scale,
+    backdrop: frameGrid,
+    x: cardX,
+    y: cardY,
+  });
 
-  for (let gy = 0; gy < gh; gy += 1) {
-    const y = Math.min(H, gy * gradientGridStep);
-    for (let gx = 0; gx < gw; gx += 1) {
-      const x = Math.min(W, gx * gradientGridStep);
-      evalLinearGradient(paint.frameBase, x, y, W, H, accC);
-      for (let i = 0; i < paint.frameGlows.length; i += 1) {
-        evalRadialGlow(paint.frameGlows[i], x, y, W, H, tmpC);
-        blendOverOpaque(accC, tmpC);
-      }
-      const off = (gy * gw + gx) * 3;
-      frameGrid[off] = accC[0];
-      frameGrid[off + 1] = accC[1];
-      frameGrid[off + 2] = accC[2];
+  const frostW = cardW + frostMargin * 2;
+  const frostH = cardH + frostMargin * 2;
+  const frostGrid = blurGrid(createBackdropGrid(paint.backdrop, frostW, frostH), frostBlur);
+  const paneGrid = createGrid(cardW, cardH, (x, y, color) => {
+    const gx = (x + frostMargin) / gridStep;
+    const gy = (y + frostMargin) / gridStep;
+    const offset = (gy * frostGrid.w + gx) * 3;
+    color.set(frostGrid.data.subarray(offset, offset + 3));
+    applyGlassFilter(color, paint.paneSaturation, paint.paneBrightness);
+    evalLinearGradient(paint.pane, x, y, cardW, cardH, tmpC);
+    blendOverOpaque(color, tmpC);
+    evalRadialGradient(paint.paneSheen, x, y, cardW, cardH, tmpC);
+    blendOverOpaque(color, tmpC);
+    for (const { side, r, g, b, a } of paint.paneShades) {
+      const depth = (side === "top" ? y : cardH - y) - paneInset;
+      tmpC.set([r, g, b, a * evalPaneFalloff(depth)]);
+      blendOverOpaque(color, tmpC);
     }
-  }
+  });
 
-  // 2. Pre-evaluate smooth card interior gradients on a coarse grid.
-  const cgw = Math.max(2, Math.ceil(innerW / gradientGridStep) + 1);
-  const cgh = Math.max(2, Math.ceil(innerH / gradientGridStep) + 1);
-  const cardGrid = new Float32Array(cgw * cgh * 3);
-  const ovC = new Float32Array(4);
-
-  for (let gy = 0; gy < cgh; gy += 1) {
-    const ly = Math.min(innerH, gy * gradientGridStep);
-    for (let gx = 0; gx < cgw; gx += 1) {
-      const lx = Math.min(innerW, gx * gradientGridStep);
-      accC[0] = paint.cardFillTint.r;
-      accC[1] = paint.cardFillTint.g;
-      accC[2] = paint.cardFillTint.b;
-      accC[3] = 1;
-      evalLinearGradient(paint.cardFill, lx, ly, innerW, innerH, tmpC);
-      blendOverOpaque(accC, tmpC);
-      for (let i = 0; i < paint.cardGlows.length; i += 1) {
-        evalRadialGlow(paint.cardGlows[i], lx, ly, innerW, innerH, tmpC);
-        blendOverOpaque(accC, tmpC);
-      }
-      evalLinearGradient(paint.cardOverlayLinear, lx, ly, innerW, innerH, ovC);
-      evalRadialGlow(paint.cardOverlayRadial, lx, ly, innerW, innerH, tmpC);
-      blendOverAlpha(ovC, tmpC);
-      ovC[3] *= paint.cardOverlayOpacity;
-      blendOverOpaque(accC, ovC);
-
-      const off = (gy * cgw + gx) * 3;
-      cardGrid[off] = accC[0];
-      cardGrid[off + 1] = accC[1];
-      cardGrid[off + 2] = accC[2];
-    }
-  }
-
-  // 3. Prepare 9-slice exact Gaussian shadows & grain tile lookup tables.
-  const compiledShadows: CompiledShadow[] = paint.shadows.map((shadow) => ({
-    ...shadow,
-    slice: getShadow9Slice(cardBorderRadius, shadow.sigma),
+  // 2. Compile every drop shadow into a 9-slice of an exact Gaussian-blurred rounded rectangle.
+  const dropShadows = paint.shadows.map(({ dx, dy, sigma, ...color }): CompiledShadow => ({
+    slice: getShadow9Slice(cardBorderRadius, sigma),
+    x: cardX + dx,
+    y: cardY + dy,
+    w: cardW,
+    h: cardH,
+    ...color,
   }));
-
-  let maxShadowTopPad = 0;
-  let maxShadowBotPad = 0;
-  for (const shadow of compiledShadows) {
-    maxShadowTopPad = Math.max(maxShadowTopPad, shadow.slice.pad - shadow.dy);
-    maxShadowBotPad = Math.max(maxShadowBotPad, shadow.slice.pad + shadow.dy);
+  let shadowTopCss = cardY;
+  let shadowBotCss = cardY + cardH;
+  for (const s of dropShadows) {
+    shadowTopCss = Math.min(shadowTopCss, s.y - s.slice.pad);
+    shadowBotCss = Math.max(shadowBotCss, s.y + s.h + s.slice.pad);
   }
-  const shadowRegionTopCss = cardY - maxShadowTopPad - 2;
-  const shadowRegionBotCss = cardY + cardH + maxShadowBotPad + 2;
+
+  // Past its corners a blurred edge only varies along one axis. Rows clear of every corner
+  // share one set of column shades; pixels clear of the inner ones need no shading at all.
+  let bandTopCss = cardY + cardBorderRadius;
+  let bandBotCss = cardY + cardH - cardBorderRadius;
+  let rim = paneInset + 2;
+  for (const s of dropShadows) {
+    const corner = s.slice.half - s.slice.pad;
+    bandTopCss = Math.max(bandTopCss, s.y + corner);
+    bandBotCss = Math.min(bandBotCss, s.y + s.h - corner);
+  }
+  // The clear box has square corners, which sit closer to the rounded outline than its sides.
+  if (rim < cardBorderRadius) {
+    rim = cardBorderRadius - (cardBorderRadius - rim) * Math.SQRT1_2;
+  }
+
+  const toPx = (css: number, limit: number, round: (value: number) => number) =>
+    Math.min(limit, Math.max(0, round(css * scale)));
+  const paneLeft = toPx(cardX + rim, PW, Math.ceil);
+  const paneRight = toPx(cardX + cardW - rim, PW, Math.floor);
 
   const grainAlphaScale = grainPixels ? paint.grainOpacity * grainStrength : 0;
   const hasGrain = grainAlphaScale > 0 && grainPixels !== undefined;
@@ -847,276 +624,89 @@ export async function compositeSnapshot({
     }
   }
 
-  // 4. Precompute 1D left/right margin profiles & flat typed-array interior span table.
-  const fastInteriorTop = Math.min(PH, Math.max(0, Math.ceil((innerY + innerR + 2) * scale)));
-  const fastInteriorBot = Math.min(
-    PH,
-    Math.max(0, Math.floor((innerY + innerH - innerR - 2) * scale)),
-  );
-  const fastInteriorLeft = Math.min(PW, Math.max(0, Math.ceil((innerX + 2) * scale)));
-  const fastInteriorRight = Math.min(PW, Math.max(0, Math.floor((innerX + innerW - 2) * scale)));
-  const straightInnerLeftPx = Math.min(PW, Math.max(0, Math.ceil((innerX + innerR + 2) * scale)));
-  const straightInnerRightPx = Math.min(
-    PW,
-    Math.max(0, Math.floor((innerX + innerW - innerR - 2) * scale)),
-  );
-  const hasFastBand = fastInteriorBot > fastInteriorTop && fastInteriorRight > fastInteriorLeft;
-
-  const makeMarginProfile = (pxStart: number, pxEnd: number): MarginProfile => {
-    const count = Math.max(0, pxEnd - pxStart);
-    const covOuter = new Float32Array(count);
-    const covInner = new Float32Array(count);
-    const hairA = new Float32Array(count);
-    const shadowR = new Float32Array(count);
-    const shadowG = new Float32Array(count);
-    const shadowB = new Float32Array(count);
-    const shadowInv = new Float32Array(count);
-    const insetR = new Float32Array(count);
-    const insetG = new Float32Array(count);
-    const insetB = new Float32Array(count);
-    const insetInv = new Float32Array(count);
-    const frameGx = new Int32Array(count);
-    const frameTx = new Float32Array(count);
-    const cardGx = new Int32Array(count);
-    const cardTx = new Float32Array(count);
-    const grainX = new Int32Array(count);
-    const midCssY = cardCy;
-
-    for (let i = 0; i < count; i += 1) {
-      const px = pxStart + i;
-      const cssX = (px + 0.5) * invScale;
-      grainX[i] = (((cssX | 0) % grainTileSize) + grainTileSize) % grainTileSize;
-
-      const fFx = cssX / gradientGridStep;
-      let fgx = fFx | 0;
-      if (fgx >= gw - 1) fgx = gw - 2;
-      if (fgx < 0) fgx = 0;
-      frameGx[i] = fgx;
-      frameTx[i] = clamp01(fFx - fgx);
-
-      const cFx = (cssX - innerX) / gradientGridStep;
-      let cgx = cFx | 0;
-      if (cgx >= cgw - 1) cgx = cgw - 2;
-      if (cgx < 0) cgx = 0;
-      cardGx[i] = cgx;
-      cardTx[i] = clamp01(cFx - cgx);
-
-      const sdO = sdRoundedRect(cssX, midCssY, cardCx, cardCy, cardHx, cardHy, cardBorderRadius);
-      const co = clamp01(0.5 - sdO * scale);
-      covOuter[i] = co;
-
-      let sr = 0;
-      let sg = 0;
-      let sb = 0;
-      let sinv = 1;
-      if (co < 1) {
-        const outMask = 1 - co;
-        for (let sIdx = 0; sIdx < compiledShadows.length; sIdx += 1) {
-          const s = compiledShadows[sIdx];
-          const sa =
-            sampleShadow9Slice(s.slice, cssX - s.dx, midCssY - s.dy, cardX, cardY, cardW, cardH) *
-            s.a *
-            outMask;
-          if (sa > 0.0005) {
-            const inv = 1 - sa;
-            sr = s.r * sa + sr * inv;
-            sg = s.g * sa + sg * inv;
-            sb = s.b * sa + sb * inv;
-            sinv *= inv;
-          }
-        }
-      }
-      shadowR[i] = sr;
-      shadowG[i] = sg;
-      shadowB[i] = sb;
-      shadowInv[i] = sinv;
-
-      if (co > 0) {
-        const sdI = sdRoundedRect(cssX, midCssY, cardCx, cardCy, innerHx, innerHy, innerR);
-        const ci = clamp01(0.5 - sdI * scale);
-        covInner[i] = ci;
-
-        if (sdI > -1.5 && ci > 0) {
-          hairA[i] =
-            (clamp01(0.5 - sdI * scale) - clamp01(0.5 - (sdI + 1) * scale)) * paint.cardHairline.a;
-        }
-
-        let ir = 0;
-        let ig = 0;
-        let ib = 0;
-        let iinv = 1;
-        if (ci < 1) {
-          for (let hIdx = 0; hIdx < paint.insetHighlights.length; hIdx += 1) {
-            const ih = paint.insetHighlights[hIdx];
-            const sdCut = sdRoundedRect(
-              cssX - ih.dx,
-              midCssY - ih.dy,
-              cardCx,
-              cardCy,
-              cardHx - ih.spread,
-              cardHy - ih.spread,
-              Math.max(0, cardBorderRadius - ih.spread),
-            );
-            const ia = co * (1 - clamp01(0.5 - sdCut * scale)) * ih.a;
-            if (ia > 0.001) {
-              const inv = 1 - ia;
-              ir = ih.r * ia + ir * inv;
-              ig = ih.g * ia + ig * inv;
-              ib = ih.b * ia + ib * inv;
-              iinv *= inv;
-            }
-          }
-        }
-        insetR[i] = ir;
-        insetG[i] = ig;
-        insetB[i] = ib;
-        insetInv[i] = iinv;
-      } else {
-        insetInv[i] = 1;
-      }
-    }
-
-    return {
-      pxStart,
-      count,
-      covOuter,
-      covInner,
-      hairA,
-      shadowR,
-      shadowG,
-      shadowB,
-      shadowInv,
-      insetR,
-      insetG,
-      insetB,
-      insetInv,
-      frameGx,
-      frameTx,
-      cardGx,
-      cardTx,
-      grainX,
-    };
-  };
-
-  const spanLensArr: number[] = [];
-  const spanGxArr: number[] = [];
-  const spanT0Arr: number[] = [];
-  const spanDtArr: number[] = [];
-  let leftProf: MarginProfile | undefined;
-  let rightProf: MarginProfile | undefined;
-
-  if (hasFastBand) {
-    leftProf = makeMarginProfile(0, fastInteriorLeft);
-    rightProf = makeMarginProfile(fastInteriorRight, PW);
-
-    let px = fastInteriorLeft;
-    while (px < fastInteriorRight) {
-      const fx = ((px + 0.5) * invScale - innerX) / gradientGridStep;
-      let gx = fx | 0;
-      if (gx < 0) gx = 0;
-      if (gx >= cgw - 1) gx = cgw - 2;
-      const nextGridCssX = innerX + (gx + 1) * gradientGridStep;
-      let pxEnd = Math.min(fastInteriorRight, Math.ceil(nextGridCssX * scale - 0.5));
-      if (pxEnd <= px) pxEnd = px + 1;
-      const len = pxEnd - px;
-      const t0 = clamp01(fx - gx);
-      const t1 = clamp01(((pxEnd - 1 + 0.5) * invScale - innerX) / gradientGridStep - gx);
-      spanLensArr.push(len);
-      spanGxArr.push(gx);
-      spanT0Arr.push(t0);
-      spanDtArr.push(len > 1 ? (t1 - t0) / (len - 1) : 0);
-      px = pxEnd;
-    }
+  // 3. Flatten the pane's horizontal interpolation into runs that share a grid cell.
+  const spanLens: number[] = [];
+  const spanGx: number[] = [];
+  const spanT0: number[] = [];
+  const spanDt: number[] = [];
+  for (let px = paneLeft; px < paneRight;) {
+    const fx = ((px + 0.5) * invScale - cardX) / gridStep;
+    const gx = Math.max(0, Math.min(paneGrid.w - 2, Math.floor(fx)));
+    const nextGridCssX = cardX + (gx + 1) * gridStep;
+    const pxEnd = Math.max(px + 1, Math.min(paneRight, Math.ceil(nextGridCssX * scale - 0.5)));
+    const len = pxEnd - px;
+    const t0 = clamp01(fx - gx);
+    const t1 = clamp01(((pxEnd - 0.5) * invScale - cardX) / gridStep - gx);
+    spanLens.push(len);
+    spanGx.push(gx);
+    spanT0.push(t0);
+    spanDt.push(len > 1 ? (t1 - t0) / (len - 1) : 0);
+    px = pxEnd;
   }
 
-  const fullFrameGx = new Int32Array(PW);
-  const fullFrameTx = new Float32Array(PW);
-  const fullCardGx = new Int32Array(PW);
-  const fullCardTx = new Float32Array(PW);
-  const fullGrainX = new Int32Array(PW);
-  for (let px = 0; px < PW; px += 1) {
-    const cssX = (px + 0.5) * invScale;
-    fullGrainX[px] = (((cssX | 0) % grainTileSize) + grainTileSize) % grainTileSize;
-    const fFx = cssX / gradientGridStep;
-    let fgx = fFx | 0;
-    if (fgx >= gw - 1) fgx = gw - 2;
-    if (fgx < 0) fgx = 0;
-    fullFrameGx[px] = fgx;
-    fullFrameTx[px] = clamp01(fFx - fgx);
-
-    const cFx = (cssX - innerX) / gradientGridStep;
-    let cgx = cFx | 0;
-    if (cgx >= cgw - 1) cgx = cgw - 2;
-    if (cgx < 0) cgx = 0;
-    fullCardGx[px] = cgx;
-    fullCardTx[px] = clamp01(cFx - cgx);
-  }
+  const frameColumns = mapColumns(PW, invScale, 0, frameGrid);
+  const cardColumns = mapColumns(PW, invScale, cardX, paneGrid);
+  const columnShades: (Shade | undefined)[] = Array.from({ length: PW });
 
   const ctx: RenderContext = {
     out,
     stride,
     PW,
-    PH,
     scale,
     invScale,
     cardX,
     cardY,
     cardW,
     cardH,
-    cardCx,
-    cardCy,
-    cardHx,
-    cardHy,
-    innerX,
-    innerY,
-    innerW,
-    innerH,
-    innerR,
-    innerHx,
-    innerHy,
-    gw,
-    gh,
     frameGrid,
-    cgw,
-    cgh,
-    cardGrid,
-    compiledShadows,
-    shadowRegionTopCss,
-    shadowRegionBotCss,
+    paneGrid,
+    frameRow: createGridRow(frameGrid),
+    paneRow: createGridRow(paneGrid),
+    dropShadows,
+    glass,
+    shadowTopCss,
+    shadowBotCss,
     hasGrain,
     grainVal,
     grainAlp,
-    hasFastBand,
-    fastInteriorTop,
-    fastInteriorBot,
-    fastInteriorLeft,
-    straightInnerLeftPx,
-    straightInnerRightPx,
-    leftProf,
-    rightProf,
-    spanCount: spanLensArr.length,
-    spanLens: Int32Array.from(spanLensArr),
-    spanGx: Int32Array.from(spanGxArr),
-    spanT0: Float32Array.from(spanT0Arr),
-    spanDt: Float32Array.from(spanDtArr),
-    rowFrameR: new Float32Array(gw),
-    rowFrameG: new Float32Array(gw),
-    rowFrameB: new Float32Array(gw),
-    rowCardR: new Float32Array(cgw),
-    rowCardG: new Float32Array(cgw),
-    rowCardB: new Float32Array(cgw),
-    fullFrameGx,
-    fullFrameTx,
-    fullCardGx,
-    fullCardTx,
-    fullGrainX,
-    paint,
-    borderC: new Float32Array(4),
+    bandTop: toPx(bandTopCss, PH, Math.ceil),
+    bandBot: toPx(bandBotCss, PH, Math.floor),
+    paneLeft,
+    paneRight,
+    paneTop: toPx(cardY + rim, PH, Math.ceil),
+    paneBot: toPx(cardY + cardH - rim, PH, Math.floor),
+    columnShades,
+    spanCount: spanLens.length,
+    spanLens: Int32Array.from(spanLens),
+    spanGx: Int32Array.from(spanGx),
+    spanT0: Float32Array.from(spanT0),
+    spanDt: Float32Array.from(spanDt),
+    frameGx: frameColumns.index,
+    frameTx: frameColumns.fraction,
+    cardGx: cardColumns.index,
+    cardTx: cardColumns.fraction,
+    grainX: Int32Array.from(
+      { length: PW },
+      (_, px) => (((px + 0.5) * invScale) % grainTileSize) | 0,
+    ),
+    scratch: createShade(),
     pixC: new Float32Array(3),
-    cardC: new Float32Array(3),
+    tmpC,
   };
 
-  // 5. Render scanlines synchronously (or in cooperative chunks when yielding for animations).
+  if (ctx.bandBot > ctx.bandTop) {
+    const midCssY = (bandTopCss + bandBotCss) * 0.5;
+    for (let px = 0; px < PW; px += 1) {
+      if (px >= paneLeft && px < paneRight) {
+        continue;
+      }
+      const shade = createShade();
+      computeShade(ctx, (px + 0.5) * invScale, midCssY, shade);
+      columnShades[px] = shade;
+    }
+  }
+
+  // 4. Render scanlines synchronously (or in cooperative chunks when yielding for animations).
   if (yieldToEventLoop) {
     for (let py = 0; py < PH; py += yieldRowChunk) {
       if (py > 0) {
@@ -1128,16 +718,16 @@ export async function compositeSnapshot({
     renderScanlineRange(ctx, 0, PH);
   }
 
-  // 6. Blit code glyphs clipped cleanly to the inner card bounds (`overflow: hidden`).
+  // 5. Blit code glyphs clipped cleanly to the inner card bounds (`overflow: hidden`).
   blitPlacedGlyphs(
     out,
     stride,
     PW,
     PH,
-    innerX,
-    innerY,
-    innerW,
-    innerH,
+    cardX + cardBorderWidth,
+    cardY + cardBorderWidth,
+    Math.max(1, cardW - cardBorderWidth * 2),
+    Math.max(1, cardH - cardBorderWidth * 2),
     scale,
     placedLines,
     glyphBitmaps,

@@ -1,21 +1,31 @@
 import {
+  type GradientStop,
+  type LinearGradientSpec,
+  type RadialGradientSpec,
   cardBorderRadius,
   cardBorderWidth,
   cardPadding,
   codeLineHeight,
+  createBackdropGrid,
   editorFontSize,
   editorPadding,
+  paneInset,
+  paneShade,
+  renderGlassPixels,
 } from "@sourceshot/core";
 import type { CodeLine } from "./code-lines.ts";
 import { codeFontFamily } from "./fonts.ts";
 import { grainTileSize } from "./grain.ts";
 import type { Layout } from "./layout-metrics.ts";
-import type { LinearGradientSpec, RadialGlowSpec, ThemePaint } from "./theme-paint.ts";
+import { encodeRgbaToPng } from "./png-encode.ts";
+import { type ThemePaint, frostBlur, frostMargin } from "./theme-paint.ts";
 
 export type DirectSvgInput = {
   lines: readonly CodeLine[];
   layout: Layout;
   paint: ThemePaint;
+  /** Device pixels per CSS pixel of the glass rim, which is the one part that is not vector. */
+  scale: number;
   grainStrength: number;
   grainTileUri?: string;
 };
@@ -52,6 +62,15 @@ function sanitizeXmlText(text: string): string {
   return escapeXml(cleaned);
 }
 
+function buildStops(stops: readonly GradientStop[]): string {
+  return stops
+    .map(
+      (s) =>
+        `<stop offset="${fmt(s.pos * 100)}%" stop-color="rgb(${Math.round(s.r)},${Math.round(s.g)},${Math.round(s.b)})" stop-opacity="${Number(s.a.toFixed(4))}"/>`,
+    )
+    .join("");
+}
+
 function buildLinearGradientDef(
   id: string,
   grad: LinearGradientSpec,
@@ -67,45 +86,67 @@ function buildLinearGradientDef(
   const y1 = cy - grad.dy * halfLen;
   const x2 = cx + grad.dx * halfLen;
   const y2 = cy + grad.dy * halfLen;
-  const stops = grad.stops
-    .map(
-      (s) =>
-        `<stop offset="${fmt(s.pos * 100)}%" stop-color="rgb(${Math.round(s.r)},${Math.round(s.g)},${Math.round(s.b)})" stop-opacity="${Number(s.a.toFixed(4))}"/>`,
-    )
-    .join("");
-  return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${fmt(x1)}" y1="${fmt(y1)}" x2="${fmt(x2)}" y2="${fmt(y2)}">${stops}</linearGradient>`;
+  return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${fmt(x1)}" y1="${fmt(y1)}" x2="${fmt(x2)}" y2="${fmt(y2)}">${buildStops(grad.stops)}</linearGradient>`;
 }
 
-function buildRadialGlowDef(
+function buildRadialGradientDef(
   id: string,
-  glow: RadialGlowSpec,
+  { px, py, stops }: RadialGradientSpec,
   x: number,
   y: number,
   width: number,
   height: number,
 ): string {
-  const cx = x + glow.px * width;
-  const cy = y + glow.py * height;
-  const rx = Math.max(glow.px * width, (1 - glow.px) * width);
-  const ry = Math.max(glow.py * height, (1 - glow.py) * height);
-  const r = Math.hypot(rx, ry);
-  const rgb = `rgb(${Math.round(glow.r)},${Math.round(glow.g)},${Math.round(glow.b)})`;
-  const alpha = Number(glow.strength.toFixed(4));
-  const stops =
-    glow.from > 0
-      ? `<stop offset="0%" stop-color="${rgb}" stop-opacity="${alpha}"/><stop offset="${fmt(glow.from * 100)}%" stop-color="${rgb}" stop-opacity="${alpha}"/><stop offset="${fmt(glow.to * 100)}%" stop-color="${rgb}" stop-opacity="0"/>`
-      : `<stop offset="0%" stop-color="${rgb}" stop-opacity="${alpha}"/><stop offset="${fmt(glow.to * 100)}%" stop-color="${rgb}" stop-opacity="0"/>`;
-  return `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${fmt(cx)}" cy="${fmt(cy)}" r="${fmt(r)}">${stops}</radialGradient>`;
+  const cx = px * width;
+  const cy = py * height;
+  const r = Math.hypot(Math.max(cx, width - cx), Math.max(cy, height - cy));
+  return `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${fmt(x + cx)}" cy="${fmt(y + cy)}" r="${fmt(r)}">${buildStops(stops)}</radialGradient>`;
+}
+
+/** An unclosed `<rect`, so callers can add their own paint attributes. */
+function roundedRect(x: number, y: number, width: number, height: number, radius: number): string {
+  return `<rect x="${fmt(x)}" y="${fmt(y)}" width="${fmt(width)}" height="${fmt(height)}" rx="${fmt(radius)}"`;
+}
+
+/** A box of the given size centred in the frame. */
+function scaledBox(frameW: number, frameH: number, width: number, height: number) {
+  return [(frameW - width) * 0.5, (frameH - height) * 0.5, width, height] as const;
+}
+
+function buildFilterDef(id: string, primitives: string, width: number, height: number): string {
+  return `<filter id="${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}" color-interpolation-filters="sRGB">${primitives}</filter>`;
+}
+
+function buildBlur(sigma: number): string {
+  return `<feGaussianBlur stdDeviation="${sigma}"/>`;
+}
+
+/** CSS `saturate()` then `brightness()`. */
+function buildGlassFilter(saturation: number, brightness: number): string {
+  const weights = [0.213, 0.715, 0.072];
+  // Spelled out because resvg caps `type="saturate"` at 1, which would drop the boost.
+  const matrix = weights.map((_, row) =>
+    weights
+      .map((weight, column) => weight * (1 - saturation) + (row === column ? saturation : 0))
+      .map(fmt)
+      .concat("0 0")
+      .join(" "),
+  );
+  const slopes = ["R", "G", "B"].map(
+    (channel) => `<feFunc${channel} type="linear" slope="${fmt(brightness)}"/>`,
+  );
+  return `<feColorMatrix type="matrix" values="${matrix.join(" ")} 0 0 0 1 0"/><feComponentTransfer>${slopes.join("")}</feComponentTransfer>`;
 }
 
 /**
- * Generates a compact, standalone vector SVG of the SourceShot snapshot directly from
- * layout & theme paint metrics (no Satori required, ~0.5 ms for 200 lines).
+ * Generates a standalone SVG of the SourceShot snapshot directly from layout & theme paint
+ * metrics. SVG cannot bend a backdrop, so the glass rim is embedded as an image.
  */
 export function buildSnapshotSvg({
   lines,
   layout,
   paint,
+  scale,
   grainStrength,
   grainTileUri,
 }: DirectSvgInput): string {
@@ -118,22 +159,69 @@ export function buildSnapshotSvg({
   const innerH = Math.max(1, cardH - cardBorderWidth * 2);
   const innerR = Math.max(0, cardBorderRadius - cardBorderWidth);
 
+  // The pane shows the frame's backdrop, fitted to a box around the card.
+  const frost = scaledBox(W, H, cardW + frostMargin * 2, cardH + frostMargin * 2);
+  const cardRect = roundedRect(cardX, cardY, cardW, cardH, cardBorderRadius);
+  // Reaches 1px under the rim, so no seam shows between them.
+  const paneEdge = paneInset - 1;
+  const paneShape = [
+    cardX + paneEdge,
+    cardY + paneEdge,
+    cardW - paneEdge * 2,
+    cardH - paneEdge * 2,
+    cardBorderRadius - paneEdge,
+  ] as const;
+  const rim = renderGlassPixels({
+    theme: paint.theme,
+    width: cardW,
+    height: cardH,
+    scale,
+    backdrop: createBackdropGrid(paint.backdrop, W, H),
+    x: cardX,
+    y: cardY,
+  });
+  const rimPng = encodeRgbaToPng(rim.pixels, rim.width, rim.height);
+  const backdropDefs = (id: string, x: number, y: number, width: number, height: number) => [
+    buildLinearGradientDef(`${id}-base`, paint.backdrop.base, x, y, width, height),
+    ...paint.backdrop.folds.map((fold, i) =>
+      buildRadialGradientDef(`${id}-${i}`, fold, x, y, width, height),
+    ),
+  ];
+  const backdropIds = (id: string) => [
+    `${id}-base`,
+    ...paint.backdrop.folds.map((_, i) => `${id}-${i}`),
+  ];
+
+  const shadeReach = paneShade.falloff[paneShade.falloff.length - 1][0];
+  const shadeDefs = paint.paneShades.map(({ side, r, g, b, a }) => {
+    const from = side === "top" ? cardY + paneInset : cardY + cardH - paneInset;
+    const to = from + (side === "top" ? shadeReach : -shadeReach);
+    const stops = paneShade.falloff.map(([at, strength]) => ({
+      pos: at / shadeReach,
+      r,
+      g,
+      b,
+      a: a * strength,
+    }));
+    return `<linearGradient id="ss-shade-${side}" gradientUnits="userSpaceOnUse" x1="0" y1="${fmt(from)}" x2="0" y2="${fmt(to)}">${buildStops(stops)}</linearGradient>`;
+  });
+
   const defs: string[] = [
-    buildLinearGradientDef("ss-frame-base", paint.frameBase, 0, 0, W, H),
-    ...paint.frameGlows.map((glow, i) => buildRadialGlowDef(`ss-fg-${i}`, glow, 0, 0, W, H)),
-    buildLinearGradientDef("ss-card-border", paint.cardBorder, cardX, cardY, cardW, cardH),
-    buildLinearGradientDef("ss-card-fill", paint.cardFill, innerX, innerY, innerW, innerH),
-    ...paint.cardGlows.map((glow, i) =>
-      buildRadialGlowDef(`ss-cg-${i}`, glow, innerX, innerY, innerW, innerH),
+    ...backdropDefs("ss-frame", 0, 0, W, H),
+    ...backdropDefs("ss-frost", ...frost),
+    buildLinearGradientDef("ss-pane", paint.pane, cardX, cardY, cardW, cardH),
+    buildRadialGradientDef("ss-sheen", paint.paneSheen, cardX, cardY, cardW, cardH),
+    buildFilterDef(
+      "ss-frost-filter",
+      buildBlur(frostBlur) + buildGlassFilter(paint.paneSaturation, paint.paneBrightness),
+      W,
+      H,
     ),
-    buildLinearGradientDef("ss-ov-lin", paint.cardOverlayLinear, innerX, innerY, innerW, innerH),
-    buildRadialGlowDef("ss-ov-rad", paint.cardOverlayRadial, innerX, innerY, innerW, innerH),
-    `<clipPath id="ss-card-clip"><rect x="${fmt(innerX)}" y="${fmt(innerY)}" width="${fmt(innerW)}" height="${fmt(innerH)}" rx="${innerR}" ry="${innerR}"/></clipPath>`,
-    `<mask id="ss-shadow-mask" maskUnits="userSpaceOnUse"><rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/><rect x="${fmt(cardX)}" y="${fmt(cardY)}" width="${fmt(cardW)}" height="${fmt(cardH)}" rx="${cardBorderRadius}" ry="${cardBorderRadius}" fill="#000"/></mask>`,
-    ...paint.shadows.map(
-      (s, i) =>
-        `<filter id="ss-sh-${i}" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><feGaussianBlur stdDeviation="${s.sigma}" result="b"/><feFlood flood-color="${rgbaCss(s.r, s.g, s.b, s.a)}" result="f"/><feComposite in="f" in2="b" operator="in"/></filter>`,
-    ),
+    ...shadeDefs,
+    `<clipPath id="ss-pane-clip">${roundedRect(...paneShape)}/></clipPath>`,
+    `<clipPath id="ss-card-clip">${roundedRect(innerX, innerY, innerW, innerH, innerR)}/></clipPath>`,
+    `<mask id="ss-shadow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${cardRect} fill="#000"/></mask>`,
+    ...paint.shadows.map((s, i) => buildFilterDef(`ss-sh-${i}`, buildBlur(s.sigma), W, H)),
   ];
 
   if (grainTileUri && grainStrength > 0) {
@@ -145,8 +233,7 @@ export function buildSnapshotSvg({
   const parts: string[] = [
     `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`,
     `<defs>${defs.join("")}</defs>`,
-    `<rect width="${W}" height="${H}" fill="url(#ss-frame-base)"/>`,
-    ...paint.frameGlows.map((_, i) => `<rect width="${W}" height="${H}" fill="url(#ss-fg-${i})"/>`),
+    ...backdropIds("ss-frame").map((id) => `<rect width="${W}" height="${H}" fill="url(#${id})"/>`),
   ];
 
   if (grainTileUri && grainStrength > 0) {
@@ -155,26 +242,22 @@ export function buildSnapshotSvg({
     );
   }
 
-  for (let i = 0; i < paint.shadows.length; i += 1) {
-    const s = paint.shadows[i];
-    parts.push(
-      `<g mask="url(#ss-shadow-mask)" filter="url(#ss-sh-${i})"><rect x="${fmt(cardX + s.dx)}" y="${fmt(cardY + s.dy)}" width="${fmt(cardW)}" height="${fmt(cardH)}" rx="${cardBorderRadius}" ry="${cardBorderRadius}" fill="#fff"/></g>`,
-    );
-  }
-
   parts.push(
-    `<rect x="${fmt(cardX)}" y="${fmt(cardY)}" width="${fmt(cardW)}" height="${fmt(cardH)}" rx="${cardBorderRadius}" ry="${cardBorderRadius}" fill="url(#ss-card-border)"/>`,
-    `<rect x="${fmt(innerX)}" y="${fmt(innerY)}" width="${fmt(innerW)}" height="${fmt(innerH)}" rx="${innerR}" ry="${innerR}" fill="${rgbaCss(paint.cardFillTint.r, paint.cardFillTint.g, paint.cardFillTint.b, 1)}"/>`,
-    `<rect x="${fmt(innerX)}" y="${fmt(innerY)}" width="${fmt(innerW)}" height="${fmt(innerH)}" rx="${innerR}" ry="${innerR}" fill="url(#ss-card-fill)"/>`,
-    ...paint.cardGlows.map(
-      (_, i) =>
-        `<rect x="${fmt(innerX)}" y="${fmt(innerY)}" width="${fmt(innerW)}" height="${fmt(innerH)}" rx="${innerR}" ry="${innerR}" fill="url(#ss-cg-${i})"/>`,
+    `<g mask="url(#ss-shadow-mask)">`,
+    ...paint.shadows.map(
+      (s, i) =>
+        `${roundedRect(cardX + s.dx, cardY + s.dy, cardW, cardH, cardBorderRadius)} fill="${rgbaCss(s.r, s.g, s.b, s.a)}" filter="url(#ss-sh-${i})"/>`,
     ),
-    `<g opacity="${Number(paint.cardOverlayOpacity.toFixed(4))}">`,
-    `<rect x="${fmt(innerX)}" y="${fmt(innerY)}" width="${fmt(innerW)}" height="${fmt(innerH)}" rx="${innerR}" ry="${innerR}" fill="url(#ss-ov-lin)"/>`,
-    `<rect x="${fmt(innerX)}" y="${fmt(innerY)}" width="${fmt(innerW)}" height="${fmt(innerH)}" rx="${innerR}" ry="${innerR}" fill="url(#ss-ov-rad)"/>`,
     `</g>`,
-    `<rect x="${fmt(innerX + 0.5)}" y="${fmt(innerY + 0.5)}" width="${fmt(Math.max(0, innerW - 1))}" height="${fmt(Math.max(0, innerH - 1))}" rx="${Math.max(0, innerR - 0.5)}" ry="${Math.max(0, innerR - 0.5)}" fill="none" stroke="${rgbaCss(paint.cardHairline.r, paint.cardHairline.g, paint.cardHairline.b, paint.cardHairline.a)}" stroke-width="1"/>`,
+    `<g clip-path="url(#ss-pane-clip)">`,
+    `<g filter="url(#ss-frost-filter)">`,
+    ...backdropIds("ss-frost").map((id) => `${roundedRect(...frost, 0)} fill="url(#${id})"/>`),
+    `</g>`,
+    ...["ss-pane", "ss-sheen", ...paint.paneShades.map(({ side }) => `ss-shade-${side}`)].map(
+      (id) => `${cardRect} fill="url(#${id})"/>`,
+    ),
+    `</g>`,
+    `<image x="${fmt(cardX)}" y="${fmt(cardY)}" width="${fmt(cardW)}" height="${fmt(cardH)}" preserveAspectRatio="none" href="data:image/png;base64,${rimPng.toString("base64")}"/>`,
   );
 
   const codeLeft = innerX + cardPadding + editorPadding;

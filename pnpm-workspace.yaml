@@ -19,15 +19,11 @@ catalog:
   lit: ^3.3.3
   prettier: ^3.9.10
   lucide: ^1.61.0
-  satori: ^0.64.3
   string-width: ^9.0.0
-  "@types/react": ^19.3.0
 overrides:
   vite@*: "catalog:"
   # Vite+ bundles its own Vite core, so any peer range on Vite is acceptable.
   "vite:peer": "*"
-  # Satori and opentype pin an affected release: GHSA-px8p-9vwx-vf98.
-  "fflate@>=0.7.0 <0.7.5": ^0.7.5
   # VSCE 4.1.1 requires the affected minimatch 10.x line.
   "@vscode/vsce@4.1.1>minimatch": 11.0.12
 minimumReleaseAgeExclude:

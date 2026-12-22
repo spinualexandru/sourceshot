@@ -10,10 +10,29 @@ export class BrandLockup extends LitElement {
     }
 
     .brand-lockup {
+      position: relative;
+      isolation: isolate;
       display: grid;
       place-items: center;
       gap: 6px;
       text-align: center;
+    }
+
+    /* A soft pool of the card's colour, so the name reads over any part of the backdrop. */
+    .brand-lockup::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: -110% -50%;
+      background: radial-gradient(
+        closest-side,
+        color-mix(in srgb, var(--code-container-bg) 56%, transparent),
+        color-mix(in srgb, var(--code-container-bg) 42%, transparent) 30%,
+        color-mix(in srgb, var(--code-container-bg) 18%, transparent) 60%,
+        color-mix(in srgb, var(--code-container-bg) 5%, transparent) 82%,
+        transparent
+      );
+      pointer-events: none;
     }
 
     .brand-title {
@@ -32,7 +51,7 @@ export class BrandLockup extends LitElement {
 
     .brand-byline {
       margin: 0;
-      color: color-mix(in srgb, var(--text-h) 62%, transparent);
+      color: color-mix(in srgb, var(--text-h) 86%, transparent);
       font: 650 12px/1.2 var(--sans);
       letter-spacing: 0;
     }
