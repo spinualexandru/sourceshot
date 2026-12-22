@@ -4,9 +4,11 @@ Tiny web app for turning source code into clean, shareable image snapshots.
 
 Live site: https://spinualexandru.github.io/sourceshot
 
-<img width="1169" height="998" alt="aaaa" src="https://github.com/user-attachments/assets/676b9351-46d6-4851-af2f-bf257bf05027" />
+<img width="1755" height="1350" alt="image" src="https://github.com/user-attachments/assets/944c1037-4b7e-46b3-b05e-49aa1f20cbc1" />
 
-<img width="2190" height="2080" alt="snapshot-page(12)" src="https://github.com/user-attachments/assets/4e1492fd-9f68-4811-864c-75e07aa3d9d1" />
+
+<img width="1773" height="1629" alt="image" src="https://github.com/user-attachments/assets/5cbb8dfa-1b7c-4ff2-8203-a8ac3c151df2" />
+
 
 ## Features
 
